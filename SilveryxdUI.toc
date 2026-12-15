@@ -1,0 +1,24 @@
+## Interface: 30300
+## Title: SilveryxdUI
+## Notes: Modular UI suite by Silveryxd.
+## Author: Silveryxd
+## Version: 1.0
+## SavedVariables: SilveryxdUIDB
+
+Core.lua
+SpellTracker.lua
+JewelryTracker.lua
+RunSummary.lua
+BiggestCrits.lua
+CharacterStats.lua
+BossPlates.lua
+SkipJewel.lua
+StoreLevels.lua
+PlayerBar.lua
+DamageMeter.lua
+LootTracker.lua
+PartyFrames.lua
+PartyMarks.lua
+PickHelper.lua
+ChatBox.lua
+Config.lua

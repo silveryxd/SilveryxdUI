@@ -1,0 +1,313 @@
+SilveryxdUI = SilveryxdUI or {}
+SilveryxdUIDB = SilveryxdUIDB or {}
+
+local DEFAULTS = {
+    locked = false,
+    bgAlpha = 0.85,
+    cfgAlpha = 0.95,
+    theme = {
+        btnBg     = { 0.14, 0.16, 0.22 },
+        btnBorder = { 0.45, 0.55, 0.75 },
+        btnHover  = { 0.24, 0.30, 0.42 },
+    },
+    plates = {
+        enabled = true,
+        clickThrough = true,
+        showDebuffs = true,
+        debuffSize = 16,
+        elite = { 0.15, 0.85, 0.20 },
+        guardian = { 0.20, 0.60, 1.00 },
+        boss = { 0.68, 0.25, 0.95 },
+    },
+    partyMarks = {
+        enabled = true,
+        size = 34,
+        yOffset = 22,
+        showName = true,
+        showSelf = false,
+    },
+    spellCols = {
+        tgt = true,
+        rng = true,
+        aoe = true,
+        dur = true,
+        cd  = true,
+    },
+    playerBar = {
+        width = 165,
+        hpMode = "both",
+        showShieldText = true,
+        showBuffs = true,
+        showSprint = true,
+    },
+    chat = {
+        width = 380,
+        height = 210,
+        fontSize = 12,
+        alwaysShow = false,
+    },
+    panels = {
+        spells    = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = -300, y = 0 },
+        jewelry   = { shown = true, scale = 1.0, snapTo = "spells", point = "CENTER", relPoint = "CENTER", x = -300, y = -160 },
+        run       = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = 140 },
+        crits     = { shown = true, scale = 1.0, snapTo = "run",    point = "CENTER", relPoint = "CENTER", x = 300,  y = -145 },
+        stats     = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = -150 },
+        playerbar = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = -95 },
+    },
+}
+
+local function CopyDefaults(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            dst[k] = dst[k] or {}
+            CopyDefaults(dst[k], v)
+        elseif dst[k] == nil then
+            dst[k] = v
+        end
+    end
+end
+
+function SilveryxdUI:InitDB()
+    SilveryxdUIDB = SilveryxdUIDB or {}
+    CopyDefaults(SilveryxdUIDB, DEFAULTS)
+    for id, cfg in pairs(SilveryxdUIDB.panels) do
+        if cfg.snapTo == "none" or cfg.snapTo == false or cfg.snapTo == id then
+            cfg.snapTo = nil
+        end
+    end
+end
+
+function SilveryxdUI:Print(msg)
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffSilveryxdUI:|r " .. tostring(msg))
+    end
+end
+
+function SilveryxdUI:FormatSpacedInt(n)
+    local s = tostring(math.floor((tonumber(n) or 0) + 0.5))
+    local out, len = "", string.len(s)
+    for i = 1, len do
+        out = out .. string.sub(s, i, i)
+        local rem = len - i
+        if rem > 0 and math.mod(rem, 3) == 0 then out = out .. " " end
+    end
+    return out
+end
+
+SilveryxdUI.themedButtons = {}
+
+function SilveryxdUI:StyleButton(b)
+    if not b then return end
+    local th = (SilveryxdUIDB and SilveryxdUIDB.theme) or DEFAULTS.theme
+    local bg = b.isHover and (th.btnHover or DEFAULTS.theme.btnHover) or (th.btnBg or DEFAULTS.theme.btnBg)
+    local bd = th.btnBorder or DEFAULTS.theme.btnBorder
+    b:SetBackdropColor(bg[1], bg[2], bg[3], 0.95)
+    b:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1.0)
+end
+
+function SilveryxdUI:RefreshButtonTheme()
+    for i = 1, table.getn(self.themedButtons) do
+        self:StyleButton(self.themedButtons[i])
+    end
+end
+
+function SilveryxdUI:CreateButton(parent, width, height, text)
+    local b = CreateFrame("Button", nil, parent)
+    if width then b:SetWidth(width) end
+    if height then b:SetHeight(height) end
+    b:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = false, edgeSize = 8,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 }
+    })
+    local lbl = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("CENTER", b, "CENTER", 0, 0)
+    lbl:SetText(text or "")
+    b.label = lbl
+    b.SetText = function(self, t) self.label:SetText(t or "") end
+    b.GetText = function(self) return self.label:GetText() end
+
+    b:HookScript("OnEnter", function(self)
+        self.isHover = true
+        SilveryxdUI:StyleButton(self)
+    end)
+    b:HookScript("OnLeave", function(self)
+        self.isHover = false
+        SilveryxdUI:StyleButton(self)
+    end)
+
+    self:StyleButton(b)
+    table.insert(self.themedButtons, b)
+    return b
+end
+
+SilveryxdUI.modules = {}
+SilveryxdUI.moduleOrder = {}
+
+function SilveryxdUI:RegisterModule(id, title, frame, defaultPos)
+    DEFAULTS.panels[id] = DEFAULTS.panels[id] or defaultPos or { shown = true, scale = 1.0, snapTo = nil, point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
+    if SilveryxdUIDB and SilveryxdUIDB.panels then
+        CopyDefaults(SilveryxdUIDB.panels, { [id] = DEFAULTS.panels[id] })
+    end
+    self.modules[id] = { id = id, title = title, frame = frame, defaultPos = DEFAULTS.panels[id] }
+    table.insert(self.moduleOrder, id)
+end
+
+function SilveryxdUI:ApplyPanelLayout(id)
+    local mod = self.modules[id]
+    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels[id]
+    if not mod or not cfg then return end
+    local f = mod.frame
+
+    if f.isDragging or f.isResizing then return end
+
+    f:SetBackdropColor(0.05, 0.05, 0.08, SilveryxdUIDB.bgAlpha or 0.85)
+    if cfg.shown == false then
+        f:Hide()
+        return
+    elseif not f:IsShown() then
+        f:Show()
+    end
+
+    if cfg.snapTo == "none" or cfg.snapTo == false or cfg.snapTo == id then
+        cfg.snapTo = nil
+    end
+
+    if f.grip then
+        if SilveryxdUIDB.locked or cfg.snapTo then f.grip:Hide() else f.grip:Show() end
+    end
+
+    local targetMod = cfg.snapTo and self.modules[cfg.snapTo] or nil
+    local target = targetMod and targetMod.frame or nil
+    if target and target:IsShown() and target ~= f then
+        f:SetScale(target:GetScale())
+        f:SetWidth(target:GetWidth())
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 2)
+        return
+    end
+
+    f:SetScale(cfg.scale or 1.0)
+    f:SetWidth(f.baseWidth or 235)
+    f:ClearAllPoints()
+    f:SetPoint(cfg.point or "CENTER", UIParent, cfg.relPoint or cfg.point or "CENTER", cfg.x or 0, cfg.y or 0)
+end
+
+function SilveryxdUI:RefreshAllLayouts()
+    for i = 1, table.getn(self.moduleOrder) do
+        self:ApplyPanelLayout(self.moduleOrder[i])
+    end
+end
+
+function SilveryxdUI:ResetAllDefaults()
+    for id, mod in pairs(self.modules) do
+        local def = mod.defaultPos
+        local cfg = SilveryxdUIDB.panels[id]
+        if def and cfg then
+            cfg.shown = def.shown
+            cfg.scale = def.scale
+            cfg.snapTo = def.snapTo
+            cfg.point = def.point
+            cfg.relPoint = def.relPoint
+            cfg.x = def.x
+            cfg.y = def.y
+        end
+    end
+    SilveryxdUIDB.cfgAlpha = 0.95
+    SilveryxdUIDB.theme = {
+        btnBg     = { 0.14, 0.16, 0.22 },
+        btnBorder = { 0.45, 0.55, 0.75 },
+        btnHover  = { 0.24, 0.30, 0.42 },
+    }
+    SilveryxdUIDB.spellCols = { tgt = true, rng = true, aoe = true, dur = true, cd = true }
+    SilveryxdUIDB.playerBar = { width = 165, hpMode = "both", showShieldText = true, showBuffs = true, showSprint = true }
+    SilveryxdUIDB.chat = { width = 380, height = 210, fontSize = 12, alwaysShow = false }
+    SilveryxdUIDB.partyMarks = { enabled = true, size = 34, yOffset = 22, showName = true, showSelf = false }
+    SilveryxdUIDB.plates.showDebuffs = true
+    SilveryxdUIDB.plates.debuffSize = 16
+    SilveryxdUIDB.plates.elite = { 0.15, 0.85, 0.20 }
+    SilveryxdUIDB.plates.guardian = { 0.20, 0.60, 1.00 }
+    SilveryxdUIDB.plates.boss = { 0.68, 0.25, 0.95 }
+    self:RefreshButtonTheme()
+    if SilveryxdUI.UpdateSpellColumns then SilveryxdUI:UpdateSpellColumns() end
+    if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
+    if SilveryxdUI.RefreshChatBox then SilveryxdUI:RefreshChatBox() end
+    if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
+    self:RefreshAllLayouts()
+end
+
+function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
+    local f = CreateFrame("Frame", "SilveryxdUI_" .. id, UIParent)
+    f.baseWidth = width or 235
+    f:SetWidth(f.baseWidth); f:SetHeight(height or 120)
+    f:SetClampedToScreen(true)
+    f:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 }
+    })
+    f:SetBackdropColor(0.05, 0.05, 0.08, 0.85)
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetWidth(16); grip:SetHeight(16); grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    f.grip = grip
+
+    local startX, startScale = 0, 1
+    grip:SetScript("OnMouseDown", function()
+        local cfg = SilveryxdUIDB.panels[id]
+        if SilveryxdUIDB.locked or (cfg and cfg.snapTo) then return end
+        f.isResizing = true; startX = GetCursorPosition(); startScale = f:GetScale()
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if f.isResizing then
+            f.isResizing = false
+            local cfg = SilveryxdUIDB.panels[id]
+            if cfg then cfg.scale = f:GetScale() end
+            SilveryxdUI:RefreshAllLayouts()
+        end
+    end)
+    grip:SetScript("OnUpdate", function()
+        if f.isResizing then
+            local newScale = math.max(0.6, math.min(2.0, startScale + (GetCursorPosition() - startX) / 250))
+            f:SetScale(newScale)
+        end
+    end)
+
+    f:SetScript("OnDragStart", function(self)
+        local cfg = SilveryxdUIDB.panels[id]
+        if SilveryxdUIDB.locked then return end
+        if cfg and cfg.snapTo then
+            cfg.snapTo = nil
+            if SilveryxdUI.UpdateConfigWindow then SilveryxdUI:UpdateConfigWindow() end
+        end
+        self.isDragging = true
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", function(self)
+        self.isDragging = false
+        self:StopMovingOrSizing()
+        local cfg = SilveryxdUIDB.panels[id]
+        if cfg then
+            local p, _, rp, x, y = self:GetPoint()
+            cfg.point, cfg.relPoint, cfg.x, cfg.y = p, rp, x, y
+        end
+        SilveryxdUI:RefreshAllLayouts()
+    end)
+
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -8)
+    title:SetText(titleText)
+    f.title = title
+
+    self:RegisterModule(id, titleText, f, defaultPos)
+    return f
+end
+
+
+
+
+
