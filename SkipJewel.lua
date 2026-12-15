@@ -9,6 +9,9 @@ btn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
 btn:RegisterForDrag("LeftButton")
 
 local function IsSkipJewelEnabled()
+    if SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
+        return SilveryxdUIDB.skipJewel and true or false
+    end
     local cb = getglobal("AZSOption_autoSkipJewels")
     if cb and cb.GetChecked then
         return cb:GetChecked() and true or false
@@ -17,11 +20,19 @@ local function IsSkipJewelEnabled()
 end
 
 local function SetSkipJewelEnabled(enable)
+    local val = enable and true or false
+    if SilveryxdUIDB then
+        SilveryxdUIDB.skipJewel = val
+    end
     local cb = getglobal("AZSOption_autoSkipJewels")
     if cb then
-        cb:SetChecked(enable and true or false)
-        local onClick = cb:GetScript("OnClick")
-        if onClick then onClick(cb) end
+        if cb.SetChecked then cb:SetChecked(val) end
+        if cb.SetValue then cb:SetValue(val and "1" or "0") end
+        cb.value = val and "1" or "0"
+        cb.oldValue = cb.value
+    end
+    if type(AZS_SendCommand) == "function" then
+        AZS_SendCommand("autoskipjewels", val and "on" or "off")
     end
 end
 
@@ -59,10 +70,64 @@ btn:HookScript("OnEnter", function(self)
 end)
 btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-local elapsedSince = 0
-f:SetScript("OnUpdate", function(self, elapsed)
-    elapsedSince = elapsedSince + (elapsed or 0.03)
-    if elapsedSince < 0.25 then return end
-    elapsedSince = 0
+local hookedHooks = false
+local function AttachAZSHooks()
+    if hookedHooks then return end
+    local cb = getglobal("AZSOption_autoSkipJewels")
+    if cb and cb.HookScript then
+        cb:HookScript("OnClick", function(self)
+            local checked = self:GetChecked() and true or false
+            if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
+            UpdateButtonVisuals()
+        end)
+        if InterfaceOptionsFrame and InterfaceOptionsFrame.HookScript then
+            InterfaceOptionsFrame:HookScript("OnShow", function()
+                if SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
+                    local opt = getglobal("AZSOption_autoSkipJewels")
+                    if opt and opt.SetChecked then opt:SetChecked(SilveryxdUIDB.skipJewel) end
+                end
+                UpdateButtonVisuals()
+            end)
+            InterfaceOptionsFrame:HookScript("OnHide", function()
+                if SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
+                    SetSkipJewelEnabled(SilveryxdUIDB.skipJewel)
+                end
+                UpdateButtonVisuals()
+            end)
+        end
+        hookedHooks = true
+    end
+    if type(hooksecurefunc) == "function" and type(AZS_SendCommand) == "function" then
+        hooksecurefunc("AZS_SendCommand", function(cmd, arg)
+            if cmd == "autoskipjewels" then
+                local checked = (arg == "on" or arg == true or arg == 1)
+                if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
+                local opt = getglobal("AZSOption_autoSkipJewels")
+                if opt and opt.SetChecked then opt:SetChecked(checked) end
+                UpdateButtonVisuals()
+            end
+        end)
+    end
+end
+
+local function SyncAtStartup()
+    local waited = 0
+    f:SetScript("OnUpdate", function(self, elapsed)
+        waited = waited + (elapsed or 0.05)
+        AttachAZSHooks()
+        if waited >= 1.5 then
+            if SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
+                SetSkipJewelEnabled(SilveryxdUIDB.skipJewel)
+            end
+            UpdateButtonVisuals()
+            self:SetScript("OnUpdate", nil)
+        end
+    end)
+end
+
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
+f:SetScript("OnEvent", function()
+    AttachAZSHooks()
     UpdateButtonVisuals()
+    SyncAtStartup()
 end)

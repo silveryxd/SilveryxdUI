@@ -3,6 +3,7 @@ SilveryxdUIDB = SilveryxdUIDB or {}
 
 local DEFAULTS = {
     locked = false,
+    hideDefaultHUD = true,
     bgAlpha = 0.85,
     cfgAlpha = 0.95,
     minimapPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 2, y = -2 },
@@ -17,6 +18,10 @@ local DEFAULTS = {
     },
     levelUpBtn = {
         color = { 0.95, 0.72, 0.10 },
+    },
+    targetDebuffs = {
+        enabled = true,
+        side = "TOP",
     },
     plates = {
         enabled = true,
@@ -45,6 +50,8 @@ local DEFAULTS = {
         width = 165,
         hpMode = "both",
         showShieldText = true,
+        shieldAlpha = 0.45,
+        shieldMeshBright = 0.85,
         showBuffs = true,
         showSprint = true,
     },
@@ -55,13 +62,17 @@ local DEFAULTS = {
         alwaysShow = false,
     },
     panels = {
-        spells     = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = -300, y = 0 },
-        jewelry    = { shown = true, scale = 1.0, snapTo = "spells", point = "CENTER", relPoint = "CENTER", x = -300, y = -160 },
-        run        = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = 140 },
-        crits      = { shown = true, scale = 1.0, snapTo = "run",    point = "CENTER", relPoint = "CENTER", x = 300,  y = -145 },
-        stats      = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = -150 },
-        playerbar  = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = -95 },
-        levelupbtn = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = 115 },
+        spells      = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = -300, y = 0 },
+        jewelry     = { shown = true, scale = 1.0, snapTo = "spells",      snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = -300, y = -160 },
+        run         = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = 300,  y = 140 },
+        crits       = { shown = true, scale = 1.0, snapTo = "run",         snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = 300,  y = -145 },
+        stats       = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = 300,  y = -150 },
+        playerbar   = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = 0,    y = -95 },
+        levelupbtn  = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = 0,    y = 115 },
+        dashhud     = { shown = true, scale = 1.0, snapTo = "playerhud",   snapSide = "LEFT",   point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 18,   y = 26 },
+        playerhud   = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 54,   y = 26 },
+        skillbarhud = { shown = true, scale = 1.0, snapTo = "playerhud",   snapSide = "RIGHT",  point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 254,  y = 26 },
+        targethud   = { shown = true, scale = 1.0, snapTo = "skillbarhud", snapSide = "RIGHT",  point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 476,  y = 26 },
     },
 }
 
@@ -82,6 +93,9 @@ function SilveryxdUI:InitDB()
     for id, cfg in pairs(SilveryxdUIDB.panels) do
         if cfg.snapTo == "none" or cfg.snapTo == false or cfg.snapTo == id then
             cfg.snapTo = nil
+        end
+        if not cfg.snapSide then
+            cfg.snapSide = "BOTTOM"
         end
     end
 end
@@ -267,7 +281,7 @@ SilveryxdUI.modules = {}
 SilveryxdUI.moduleOrder = {}
 
 function SilveryxdUI:RegisterModule(id, title, frame, defaultPos)
-    DEFAULTS.panels[id] = DEFAULTS.panels[id] or defaultPos or { shown = true, scale = 1.0, snapTo = nil, point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
+    DEFAULTS.panels[id] = DEFAULTS.panels[id] or defaultPos or { shown = true, scale = 1.0, snapTo = nil, snapSide = "BOTTOM", point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
     if SilveryxdUIDB and SilveryxdUIDB.panels then
         CopyDefaults(SilveryxdUIDB.panels, { [id] = DEFAULTS.panels[id] })
     end
@@ -283,7 +297,9 @@ function SilveryxdUI:ApplyPanelLayout(id)
 
     if f.isDragging or f.isResizing then return end
 
-    f:SetBackdropColor(0.05, 0.05, 0.08, SilveryxdUIDB.bgAlpha or 0.85)
+    if not f.isCustomHUD then
+        f:SetBackdropColor(0.05, 0.05, 0.08, SilveryxdUIDB.bgAlpha or 0.85)
+    end
     if cfg.shown == false then
         f:Hide()
         return
@@ -296,16 +312,29 @@ function SilveryxdUI:ApplyPanelLayout(id)
     end
 
     if f.grip then
+        f.grip:SetFrameLevel(f:GetFrameLevel() + 10)
         if SilveryxdUIDB.locked or cfg.snapTo then f.grip:Hide() else f.grip:Show() end
     end
 
     local targetMod = cfg.snapTo and self.modules[cfg.snapTo] or nil
     local target = targetMod and targetMod.frame or nil
     if target and target:IsShown() and target ~= f then
+        local side = cfg.snapSide or "BOTTOM"
         f:SetScale(target:GetScale())
-        f:SetWidth(target:GetWidth())
         f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 2)
+        if side == "TOP" then
+            if not f.isCustomHUD then f:SetWidth(target:GetWidth()) end
+            f:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, -2)
+        elseif side == "LEFT" then
+            f:SetWidth(f.baseWidth or 235)
+            f:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -4, 0)
+        elseif side == "RIGHT" then
+            f:SetWidth(f.baseWidth or 235)
+            f:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", 4, 0)
+        else
+            if not f.isCustomHUD then f:SetWidth(target:GetWidth()) end
+            f:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 2)
+        end
         return
     end
 
@@ -329,12 +358,15 @@ function SilveryxdUI:ResetAllDefaults()
             cfg.shown = def.shown
             cfg.scale = def.scale
             cfg.snapTo = def.snapTo
+            cfg.snapSide = def.snapSide or "BOTTOM"
             cfg.point = def.point
             cfg.relPoint = def.relPoint
             cfg.x = def.x
             cfg.y = def.y
         end
     end
+    SilveryxdUIDB.hideDefaultHUD = true
+    SilveryxdUIDB.targetDebuffs = { enabled = true, side = "TOP" }
     SilveryxdUIDB.cfgAlpha = 0.95
     SilveryxdUIDB.minimapPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 2, y = -2 }
     SilveryxdUIDB.grid = { enabled = false, size = 32 }
@@ -347,7 +379,15 @@ function SilveryxdUI:ResetAllDefaults()
         color = { 0.95, 0.72, 0.10 },
     }
     SilveryxdUIDB.spellCols = { tgt = true, rng = true, aoe = true, dur = true, cd = true }
-    SilveryxdUIDB.playerBar = { width = 165, hpMode = "both", showShieldText = true, showBuffs = true, showSprint = true }
+    SilveryxdUIDB.playerBar = {
+        width = 165,
+        hpMode = "both",
+        showShieldText = true,
+        shieldAlpha = 0.45,
+        shieldMeshBright = 0.85,
+        showBuffs = true,
+        showSprint = true,
+    }
     SilveryxdUIDB.chat = { width = 380, height = 210, fontSize = 12, alwaysShow = false }
     SilveryxdUIDB.partyMarks = { enabled = true, size = 34, yOffset = 22, showName = true, showSelf = false }
     SilveryxdUIDB.plates.showDebuffs = true
@@ -357,6 +397,8 @@ function SilveryxdUI:ResetAllDefaults()
     SilveryxdUIDB.plates.boss = { 0.68, 0.25, 0.95 }
     self:RefreshButtonTheme()
     self:UpdateAlignmentGrid()
+    if SilveryxdUI.LayoutTargetDebuffs then SilveryxdUI:LayoutTargetDebuffs() end
+    if SilveryxdUI.ApplyDefaultHUDVisibility then SilveryxdUI:ApplyDefaultHUDVisibility() end
     if SilveryxdUI.RefreshMinimapButton then SilveryxdUI:RefreshMinimapButton() end
     if SilveryxdUI.UpdateSpellColumns then SilveryxdUI:UpdateSpellColumns() end
     if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
@@ -379,6 +421,7 @@ function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
 
     local grip = CreateFrame("Button", nil, f)
     grip:SetWidth(16); grip:SetHeight(16); grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+    grip:SetFrameLevel(f:GetFrameLevel() + 10)
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
@@ -435,5 +478,8 @@ function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
     self:RegisterModule(id, titleText, f, defaultPos)
     return f
 end
+
+
+
 
 

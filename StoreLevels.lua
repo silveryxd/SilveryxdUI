@@ -10,6 +10,9 @@ btn:RegisterForDrag("LeftButton")
 btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 local function IsStoreLevelsEnabled()
+    if type(AZS_IsStoringLevels) == "function" then
+        return AZS_IsStoringLevels() and true or false
+    end
     local cb = getglobal("AZSOption_storeLevels")
     if cb and cb.GetChecked then
         return cb:GetChecked() and true or false
@@ -18,11 +21,16 @@ local function IsStoreLevelsEnabled()
 end
 
 local function SetStoreLevelsEnabled(enable)
+    local val = enable and true or false
+    if SilveryxdUIDB then
+        SilveryxdUIDB.storeLevels = val
+    end
+    if type(AZS_SetStoringLevels) == "function" then
+        AZS_SetStoringLevels(val)
+    end
     local cb = getglobal("AZSOption_storeLevels")
-    if cb then
-        cb:SetChecked(enable and true or false)
-        local onClick = cb:GetScript("OnClick")
-        if onClick then onClick(cb) end
+    if cb and cb.SetChecked then
+        cb:SetChecked(val)
     end
     if type(AZS_ApplyStoreLevels) == "function" then
         AZS_ApplyStoreLevels()
@@ -67,6 +75,7 @@ btn:SetScript("OnClick", function(self, button)
 end)
 
 btn:HookScript("OnEnter", function(self)
+    UpdateButtonVisuals()
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("|cff66ccffSilveryxdUI Store Level-Ups|r")
     GameTooltip:AddLine("Left-Click: Toggle Store Level-Ups ON / OFF", 1, 1, 1)
@@ -78,10 +87,63 @@ btn:HookScript("OnEnter", function(self)
 end)
 btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-local elapsedSince = 0
-f:SetScript("OnUpdate", function(self, elapsed)
-    elapsedSince = elapsedSince + (elapsed or 0.03)
-    if elapsedSince < 0.25 then return end
-    elapsedSince = 0
+local hookedHooks = false
+local function AttachAZSHooks()
+    if hookedHooks then return end
+    local cb = getglobal("AZSOption_storeLevels")
+    if cb and cb.HookScript then
+        cb:HookScript("OnClick", function(self)
+            local checked = self:GetChecked() and true or false
+            if type(AZS_SetStoringLevels) == "function" then
+                AZS_SetStoringLevels(checked)
+            end
+            if SilveryxdUIDB then SilveryxdUIDB.storeLevels = checked end
+            UpdateButtonVisuals()
+        end)
+        cb:HookScript("OnShow", function(self)
+            if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
+                self:SetChecked(SilveryxdUIDB.storeLevels)
+            end
+            UpdateButtonVisuals()
+        end)
+        local panel = cb:GetParent()
+        if panel and panel.HookScript then
+            panel:HookScript("OnHide", function()
+                if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
+                    SetStoreLevelsEnabled(SilveryxdUIDB.storeLevels)
+                end
+                UpdateButtonVisuals()
+            end)
+        end
+        hookedHooks = true
+    end
+    if type(hooksecurefunc) == "function" then
+        if type(AZS_SetStoringLevels) == "function" then
+            hooksecurefunc("AZS_SetStoringLevels", UpdateButtonVisuals)
+        end
+        if type(AZS_ApplyStoreLevels) == "function" then
+            hooksecurefunc("AZS_ApplyStoreLevels", UpdateButtonVisuals)
+        end
+    end
+end
+
+local function SyncAtStartup()
+    local waited = 0
+    f:SetScript("OnUpdate", function(self, elapsed)
+        waited = waited + (elapsed or 0.05)
+        AttachAZSHooks()
+        if waited >= 1.5 then
+            if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
+                SetStoreLevelsEnabled(SilveryxdUIDB.storeLevels)
+            end
+            UpdateButtonVisuals()
+            self:SetScript("OnUpdate", nil)
+        end
+    end)
+end
+
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
+f:SetScript("OnEvent", function()
     UpdateButtonVisuals()
+    SyncAtStartup()
 end)

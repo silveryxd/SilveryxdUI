@@ -1,0 +1,1255 @@
+local CLASS_COLORS = {
+    WARRIOR     = { 0.78, 0.61, 0.43 },
+    PALADIN     = { 0.96, 0.55, 0.73 },
+    HUNTER      = { 0.67, 0.83, 0.45 },
+    ROGUE       = { 1.00, 0.96, 0.41 },
+    PRIEST      = { 1.00, 1.00, 1.00 },
+    DEATHKNIGHT = { 0.77, 0.12, 0.23 },
+    SHAMAN      = { 0.00, 0.44, 0.87 },
+    MAGE        = { 0.25, 0.78, 0.92 },
+    WARLOCK     = { 0.53, 0.53, 0.93 },
+    DRUID       = { 1.00, 0.49, 0.04 },
+}
+
+local KIND_MAP = {
+    elite = "elite", elitelair = "elite", rareelite = "elite", rare = "elite",
+    miniboss = "elite", champion = "elite", subboss = "elite", commander = "elite",
+    guardian = "guardian", guardianlair = "guardian",
+    boss = "boss", worldboss = "boss", final = "boss", finalboss = "boss",
+}
+
+local TRASH_KINDS = {
+    [""] = true, normal = true, trash = true, minion = true, swarm = true,
+    critter = true, pet = true, totem = true, cache = true, partymember = true, downedpartymember = true,
+}
+
+local function CleanUnitName(raw)
+    if not raw then return "" end
+    local s = string.gsub(tostring(raw), "|c%x%x%x%x%x%x%x%x", "")
+    s = string.gsub(s, "|r", "")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+
+local function ExtractUnitIdFromGUID(guid)
+    if not guid or type(guid) ~= "string" then return nil end
+    local len = string.len(guid)
+    if len < 6 then return nil end
+    return tonumber(string.sub(guid, len - 5, len), 16)
+end
+
+local function GetOfficialUnitKind(unit)
+    if type(AZS_UnitKind) == "function" and UnitExists(unit) then
+        local raw = AZS_UnitKind(unit)
+        local low = string.lower(tostring(raw or ""))
+        if KIND_MAP[low] then return KIND_MAP[low] end
+        if not TRASH_KINDS[low] then
+            if string.find(low, "boss") or string.find(low, "final") then return "boss" end
+            if string.find(low, "guard") then return "guardian" end
+            return "elite"
+        end
+    end
+    local classif = UnitClassification(unit) or "normal"
+    local lvl = UnitLevel(unit) or 0
+    if classif == "worldboss" or lvl == -1 then return "boss" end
+    if classif == "rareelite" or classif == "rare" then return "guardian" end
+    if classif == "elite" then return "elite" end
+    return nil
+end
+
+local function GetUnitBarColor(unit)
+    if UnitIsPlayer(unit) then
+        local _, cls = UnitClass(unit)
+        local c = cls and CLASS_COLORS[string.upper(cls)]
+        if c then return c[1], c[2], c[3], "player" end
+    end
+
+    local pCfg = (SilveryxdUIDB and SilveryxdUIDB.plates) or {}
+    local kind = GetOfficialUnitKind(unit)
+    if kind == "boss" then
+        local c = pCfg.boss or { 0.68, 0.25, 0.95 }
+        return c[1], c[2], c[3], "boss"
+    elseif kind == "guardian" then
+        local c = pCfg.guardian or { 0.20, 0.60, 1.00 }
+        return c[1], c[2], c[3], "guardian"
+    elseif kind == "elite" then
+        local c = pCfg.elite or { 0.15, 0.85, 0.20 }
+        return c[1], c[2], c[3], "elite"
+    end
+
+    if UnitIsEnemy("player", unit) or UnitCanAttack("player", unit) then
+        return 0.82, 0.24, 0.22, "enemy"
+    elseif UnitIsFriend("player", unit) then
+        return 0.18, 0.75, 0.25, "friend"
+    end
+    return 0.88, 0.68, 0.18, "neutral"
+end
+
+local function CreateBorderedBox(parent, w, h)
+    local box = CreateFrame("Frame", nil, parent)
+    if w then box:SetWidth(w) end
+    if h then box:SetHeight(h) end
+    box:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        tile = false, edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    box:SetBackdropColor(0.06, 0.06, 0.08, 0.95)
+    box:SetBackdropBorderColor(0, 0, 0, 1)
+    return box
+end
+
+local function CreateUnitHUD(id, title, isTarget, defaultPos)
+    local BAR_W = 165
+    local PORT_SZ = 32
+    local TOTAL_W = BAR_W + PORT_SZ - 1
+
+    local p = SilveryxdUI:CreatePanel(id, title, TOTAL_W, PORT_SZ, defaultPos)
+    p:SetBackdrop(nil)
+    p.title:Hide()
+    p.isCustomHUD = true
+
+    local portBox = CreateBorderedBox(p, PORT_SZ, PORT_SZ)
+    local barBox = CreateBorderedBox(p, BAR_W, PORT_SZ)
+
+    if isTarget then
+        barBox:SetPoint("LEFT", p, "LEFT", 0, 0)
+        portBox:SetPoint("LEFT", barBox, "RIGHT", -1, 0)
+    else
+        portBox:SetPoint("LEFT", p, "LEFT", 0, 0)
+        barBox:SetPoint("LEFT", portBox, "RIGHT", -1, 0)
+    end
+
+    local portTex = portBox:CreateTexture(nil, "ARTWORK")
+    portTex:SetPoint("TOPLEFT", portBox, "TOPLEFT", 1, -1)
+    portTex:SetPoint("BOTTOMRIGHT", portBox, "BOTTOMRIGHT", -1, 1)
+    portTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local hpBar = CreateFrame("StatusBar", nil, barBox)
+    hpBar:SetPoint("TOPLEFT", barBox, "TOPLEFT", 1, -1)
+    hpBar:SetPoint("BOTTOMRIGHT", barBox, "BOTTOMRIGHT", -1, 1)
+    hpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    hpBar:SetStatusBarColor(0.00, 0.44, 0.87)
+    hpBar:SetMinMaxValues(0, 100)
+    hpBar:SetValue(100)
+
+    local shieldWrap = CreateFrame("Frame", nil, hpBar)
+    shieldWrap:SetPoint("TOPLEFT", hpBar, "TOPLEFT", 0, 0)
+    shieldWrap:SetPoint("BOTTOMLEFT", hpBar, "BOTTOMLEFT", 0, 0)
+    shieldWrap:SetWidth(1)
+    shieldWrap:SetFrameLevel(hpBar:GetFrameLevel() + 1)
+    shieldWrap:Hide()
+
+    local shieldBg = shieldWrap:CreateTexture(nil, "ARTWORK")
+    shieldBg:SetAllPoints(shieldWrap)
+    shieldBg:SetTexture(0.18, 0.20, 0.24, 0.42)
+
+    local shieldMesh = shieldWrap:CreateTexture(nil, "OVERLAY")
+    shieldMesh:SetAllPoints(shieldWrap)
+    shieldMesh:SetTexture("Interface\\Tooltips\\UI-Tooltip-Border", true)
+    shieldMesh:SetVertexColor(0.88, 0.92, 0.98, 0.55)
+    shieldMesh:SetTexCoord(0, 8, 0, 2)
+
+    local shieldCap = shieldWrap:CreateTexture(nil, "OVERLAY")
+    shieldCap:SetWidth(2)
+    shieldCap:SetPoint("TOPRIGHT", shieldWrap, "TOPRIGHT", 0, 0)
+    shieldCap:SetPoint("BOTTOMRIGHT", shieldWrap, "BOTTOMRIGHT", 0, 0)
+    shieldCap:SetTexture(0.95, 0.98, 1.0, 0.90)
+
+    local txtLayer = CreateFrame("Frame", nil, barBox)
+    txtLayer:SetAllPoints(hpBar)
+    txtLayer:SetFrameLevel(hpBar:GetFrameLevel() + 3)
+
+    local nameTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameTxt:SetPoint("LEFT", txtLayer, "LEFT", 6, 0)
+    nameTxt:SetJustifyH("LEFT")
+    nameTxt:SetShadowOffset(1, -1)
+
+    local hpTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hpTxt:SetPoint("RIGHT", txtLayer, "RIGHT", -6, 0)
+    hpTxt:SetJustifyH("RIGHT")
+    hpTxt:SetShadowOffset(1, -1)
+
+    local shieldTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    shieldTxt:SetPoint("BOTTOM", txtLayer, "TOP", 0, 2)
+    shieldTxt:SetTextColor(0.82, 0.92, 1.0)
+    shieldTxt:SetShadowOffset(1, -1)
+    shieldTxt:SetText("")
+
+    nameTxt:SetPoint("RIGHT", hpTxt, "LEFT", -6, 0)
+
+    if p.grip then
+        p.grip:SetFrameLevel(p:GetFrameLevel() + 12)
+    end
+
+    p.barBox = barBox
+    p.portTex = portTex
+    p.hpBar = hpBar
+    p.shieldWrap = shieldWrap
+    p.shieldBg = shieldBg
+    p.shieldMesh = shieldMesh
+    p.shieldCap = shieldCap
+    p.shieldTxt = shieldTxt
+    p.nameTxt = nameTxt
+    p.hpTxt = hpTxt
+    p.unit = isTarget and "target" or "player"
+    return p
+end
+
+local dashHUD = SilveryxdUI:CreatePanel("dashhud", "Dash / Sprint (HUD)", 32, 32, {
+    shown = true, scale = 1.0, snapTo = "playerhud", snapSide = "LEFT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 18, y = 26
+})
+dashHUD:SetBackdrop(nil)
+dashHUD.title:Hide()
+dashHUD.isCustomHUD = true
+
+local dashBox = CreateBorderedBox(dashHUD, 32, 32)
+dashBox:SetAllPoints(dashHUD)
+
+local dashIcon = dashBox:CreateTexture(nil, "ARTWORK")
+dashIcon:SetPoint("TOPLEFT", dashBox, "TOPLEFT", 1, -1)
+dashIcon:SetPoint("BOTTOMRIGHT", dashBox, "BOTTOMRIGHT", -1, 1)
+dashIcon:SetTexture("Interface\\Icons\\Ability_Mount_Charger")
+dashIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+local dashCDTxt = dashBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+dashCDTxt:SetPoint("CENTER", dashBox, "CENTER", 0, 0)
+dashCDTxt:SetShadowOffset(1, -1)
+
+local MAX_DASH_DOTS = 4
+local dashDots = {}
+for i = 1, MAX_DASH_DOTS do
+    local dot = dashHUD:CreateTexture(nil, "OVERLAY")
+    dot:SetWidth(7)
+    dot:SetHeight(7)
+    dot:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+    dot:Hide()
+    dashDots[i] = dot
+end
+
+if dashHUD.grip then
+    dashHUD.grip:SetFrameLevel(dashHUD:GetFrameLevel() + 12)
+end
+
+local playerHUD = CreateUnitHUD("playerhud", "Player Frame (HUD)", false, {
+    shown = true, scale = 1.0, snapTo = nil, snapSide = "BOTTOM", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 54, y = 26
+})
+
+local skillHUD = SilveryxdUI:CreatePanel("skillbarhud", "Skill Bar (HUD)", 218, 32, {
+    shown = true, scale = 1.0, snapTo = "playerhud", snapSide = "RIGHT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 254, y = 26
+})
+skillHUD:SetBackdrop(nil)
+skillHUD.title:Hide()
+skillHUD.isCustomHUD = true
+
+local targetHUD = CreateUnitHUD("targethud", "Target Frame (HUD)", true, {
+    shown = true, scale = 1.0, snapTo = "skillbarhud", snapSide = "RIGHT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 476, y = 26
+})
+
+local MAX_PLY_BUFFS = 10
+local plyBuffs = {}
+for i = 1, MAX_PLY_BUFFS do
+    local pb = CreateBorderedBox(playerHUD, 20, 20)
+    pb:SetFrameLevel(playerHUD:GetFrameLevel() + 6)
+    pb:SetBackdropBorderColor(0.35, 0.72, 1.0, 1.0)
+    pb:EnableMouse(true)
+
+    pb.icon = pb:CreateTexture(nil, "ARTWORK")
+    pb.icon:SetPoint("TOPLEFT", pb, "TOPLEFT", 1, -1)
+    pb.icon:SetPoint("BOTTOMRIGHT", pb, "BOTTOMRIGHT", -1, 1)
+    pb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    pb.timer = pb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pb.timer:SetShadowOffset(1, -1)
+
+    pb.count = pb:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    pb.count:SetPoint("BOTTOMRIGHT", pb, "BOTTOMRIGHT", 1, 0)
+    pb.count:SetShadowOffset(1, -1)
+
+    pb:SetScript("OnEnter", function(self)
+        if not self.buffName or (SilveryxdUIDB and not SilveryxdUIDB.locked) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if self.buffIdx then
+            GameTooltip:SetUnitBuff("player", self.buffIdx)
+        else
+            GameTooltip:SetText(self.buffName, 0.40, 0.85, 1.0)
+        end
+        GameTooltip:Show()
+    end)
+    pb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    pb:Hide()
+    plyBuffs[i] = pb
+end
+
+local lastPlayerBuffSide = nil
+function SilveryxdUI:LayoutPlayerBuffs()
+    local side = (SilveryxdUIDB and SilveryxdUIDB.playerBuffs and SilveryxdUIDB.playerBuffs.side) or "TOP"
+    if lastPlayerBuffSide == side then return end
+    lastPlayerBuffSide = side
+    for i = 1, MAX_PLY_BUFFS do
+        local pb = plyBuffs[i]
+        pb:ClearAllPoints()
+        pb.timer:ClearAllPoints()
+        if side == "BOTTOM" then
+            pb:SetPoint("TOPLEFT", playerHUD.barBox, "BOTTOMLEFT", (i - 1) * 21, -3)
+            pb.timer:SetPoint("TOP", pb, "BOTTOM", 0, -1)
+        elseif side == "LEFT" then
+            pb:SetPoint("RIGHT", playerHUD, "LEFT", -3 - (i - 1) * 21, 0)
+            pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
+        elseif side == "RIGHT" then
+            pb:SetPoint("LEFT", playerHUD, "RIGHT", 3 + (i - 1) * 21, 0)
+            pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
+        else
+            pb:SetPoint("BOTTOMLEFT", playerHUD.barBox, "TOPLEFT", (i - 1) * 21, 3)
+            pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
+        end
+    end
+end
+
+local MAX_TGT_DEBUFFS = 8
+local tgtDebuffs = {}
+for i = 1, MAX_TGT_DEBUFFS do
+    local db = CreateBorderedBox(targetHUD, 20, 20)
+    db:SetFrameLevel(targetHUD:GetFrameLevel() + 6)
+    db:SetBackdropBorderColor(0.85, 0.20, 0.20, 1.0)
+    db:EnableMouse(true)
+
+    db.icon = db:CreateTexture(nil, "ARTWORK")
+    db.icon:SetPoint("TOPLEFT", db, "TOPLEFT", 1, -1)
+    db.icon:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -1, 1)
+    db.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    db.timer = db:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    db.timer:SetShadowOffset(1, -1)
+
+    db.count = db:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    db.count:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", 1, 0)
+    db.count:SetShadowOffset(1, -1)
+
+    db:SetScript("OnEnter", function(self)
+        if not self.debuffName or (SilveryxdUIDB and not SilveryxdUIDB.locked) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if self.debuffIdx then
+            GameTooltip:SetUnitDebuff("target", self.debuffIdx)
+        else
+            GameTooltip:SetText(self.debuffName, 1, 0.25, 0.25)
+        end
+        GameTooltip:Show()
+    end)
+    db:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    db:Hide()
+    tgtDebuffs[i] = db
+end
+
+local lastDebuffSide = nil
+function SilveryxdUI:LayoutTargetDebuffs()
+    local side = (SilveryxdUIDB and SilveryxdUIDB.targetDebuffs and SilveryxdUIDB.targetDebuffs.side) or "TOP"
+    if lastDebuffSide == side then return end
+    lastDebuffSide = side
+    for i = 1, MAX_TGT_DEBUFFS do
+        local db = tgtDebuffs[i]
+        db:ClearAllPoints()
+        db.timer:ClearAllPoints()
+        if side == "BOTTOM" then
+            db:SetPoint("TOPLEFT", targetHUD, "BOTTOMLEFT", (i - 1) * 21, -3)
+            db.timer:SetPoint("TOP", db, "BOTTOM", 0, -1)
+        elseif side == "LEFT" then
+            db:SetPoint("RIGHT", targetHUD, "LEFT", -3 - (i - 1) * 21, 0)
+            db.timer:SetPoint("BOTTOM", db, "TOP", 0, 1)
+        elseif side == "RIGHT" then
+            db:SetPoint("LEFT", targetHUD, "RIGHT", 3 + (i - 1) * 21, 0)
+            db.timer:SetPoint("BOTTOM", db, "TOP", 0, 1)
+        else
+            db:SetPoint("BOTTOMLEFT", targetHUD, "TOPLEFT", (i - 1) * 21, 3)
+            db.timer:SetPoint("BOTTOM", db, "TOP", 0, 1)
+        end
+    end
+end
+
+local NUM_SLOTS = 7
+local ICON_SZ = 32
+local slots = {}
+
+for i = 1, NUM_SLOTS do
+    local box = CreateBorderedBox(skillHUD, ICON_SZ, ICON_SZ)
+    box:SetPoint("BOTTOMLEFT", skillHUD, "BOTTOMLEFT", (i - 1) * (ICON_SZ - 1), 0)
+    box:EnableMouse(true)
+    box:RegisterForDrag("LeftButton")
+
+    local icon = box:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local cdTxt = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    cdTxt:SetPoint("CENTER", box, "CENTER", 0, 0)
+    cdTxt:SetShadowOffset(1, -1)
+
+    local topRow = CreateFrame("Frame", nil, box)
+    topRow:SetHeight(14)
+    topRow:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 1)
+    topRow:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", 0, 1)
+
+    local rankTxt = topRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    rankTxt:SetPoint("BOTTOM", topRow, "BOTTOM", -6, 0)
+    rankTxt:SetShadowOffset(1, -1)
+
+    local durTxt = topRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    durTxt:SetPoint("BOTTOM", topRow, "BOTTOM", 0, 0)
+    durTxt:SetShadowOffset(1, -1)
+
+    box:SetScript("OnEnter", function(self)
+        if SilveryxdUIDB and not SilveryxdUIDB.locked then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        if self.racialTitle then
+            GameTooltip:SetText(self.racialTitle, 0.40, 0.85, 1.0)
+            if self.racialState then
+                GameTooltip:AddLine(self.racialState, 1, 0.82, 0)
+            end
+        elseif self.slotIndex then
+            GameTooltip:SetAction(self.slotIndex)
+        end
+        GameTooltip:Show()
+    end)
+    box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    box:SetScript("OnDragStart", function()
+        local onDrag = skillHUD:GetScript("OnDragStart")
+        if onDrag then onDrag(skillHUD) end
+    end)
+    box:SetScript("OnDragStop", function()
+        local onStop = skillHUD:GetScript("OnDragStop")
+        if onStop then onStop(skillHUD) end
+    end)
+
+    slots[i] = {
+        box = box,
+        icon = icon,
+        cdTxt = cdTxt,
+        rankTxt = rankTxt,
+        durTxt = durTxt,
+        lastStart = 0,
+        lastRawCD = 0,
+        lastRawAt = 0,
+    }
+end
+
+if skillHUD.grip then
+    skillHUD.grip:SetFrameLevel(skillHUD:GetFrameLevel() + 12)
+end
+
+local function SetHUDAlphaVisible(hud, visible)
+    if hud.isAlphaVisible == visible then return end
+    hud.isAlphaVisible = visible
+    if visible then
+        hud:SetAlpha(1)
+        hud:EnableMouse(true)
+        if hud.grip and SilveryxdUIDB and not SilveryxdUIDB.locked then
+            hud.grip:Show()
+        end
+    else
+        hud:SetAlpha(0)
+        hud:EnableMouse(false)
+        if hud.grip then
+            hud.grip:Hide()
+        end
+    end
+end
+
+local spellIconCache = {}
+local function ResolveDebuffIcon(spellId, rawIcon)
+    if rawIcon and rawIcon ~= "" then
+        if string.find(rawIcon, "\\", 1, true) then return rawIcon end
+        return "Interface\\Icons\\" .. rawIcon
+    end
+    local id = tonumber(spellId) or 0
+    if id > 0 then
+        if spellIconCache[id] then return spellIconCache[id] end
+        if GetSpellInfo then
+            local _, _, icon = GetSpellInfo(id)
+            if icon and icon ~= "" then
+                spellIconCache[id] = icon
+                return icon
+            end
+        end
+    end
+    return "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+local function CollectPlayerBuffs(now)
+    local out = {}
+    local seen = {}
+    for i = 1, 32 do
+        local bName, _, bTex, count, _, _, expTime = UnitBuff("player", i)
+        if not bName then break end
+        seen[string.lower(bName)] = true
+        table.insert(out, {
+            idx = i,
+            name = bName,
+            icon = bTex or "Interface\\Icons\\INV_Misc_QuestionMark",
+            count = count or 1,
+            rem = (expTime and expTime > now) and (expTime - now) or nil,
+        })
+    end
+    if type(AZS_BUFFS) == "table" then
+        for _, ab in pairs(AZS_BUFFS) do
+            if type(ab) == "table" and tonumber(ab.spell) then
+                local sp = tonumber(ab.spell)
+                local spName = (type(AZS_SpellName) == "function") and AZS_SpellName(sp) or nil
+                if spName and spName ~= "" and not seen[string.lower(spName)] then
+                    seen[string.lower(spName)] = true
+                    local left = tonumber(ab.left)
+                    table.insert(out, {
+                        name = spName,
+                        icon = ResolveDebuffIcon(sp, ab.icon),
+                        count = tonumber(ab.stacks) or 1,
+                        rem = (left and left > 0) and left or nil,
+                    })
+                end
+            end
+        end
+    end
+    return out
+end
+
+local BUFF_PREVIEW_ICONS = {
+    "Interface\\Icons\\Spell_Holy_PowerWordShield",
+    "Interface\\Icons\\Spell_Nature_Regeneration",
+    "Interface\\Icons\\Spell_Holy_MagicalSentry",
+}
+
+local function UpdatePlayerBuffs(unlocked, now)
+    local pbCfg = (SilveryxdUIDB and SilveryxdUIDB.playerBuffs) or { enabled = true, side = "TOP" }
+    if pbCfg.enabled == false then
+        for i = 1, MAX_PLY_BUFFS do
+            plyBuffs[i].buffIdx = nil
+            plyBuffs[i].buffName = nil
+            plyBuffs[i]:Hide()
+        end
+        return
+    end
+
+    SilveryxdUI:LayoutPlayerBuffs()
+
+    local list = CollectPlayerBuffs(now)
+    local shown = 0
+    local limit = math.min(MAX_PLY_BUFFS, table.getn(list))
+    if limit > 0 then
+        for i = 1, limit do
+            local b = list[i]
+            shown = shown + 1
+            local pb = plyBuffs[shown]
+            pb.buffIdx = b.idx
+            pb.buffName = b.name
+            pb.icon:SetTexture(b.icon)
+            pb.count:SetText((b.count and b.count > 1) and tostring(b.count) or "")
+            if b.rem and b.rem > 0.05 then
+                if b.rem >= 10 then
+                    pb.timer:SetText(string.format("%ds", math.floor(b.rem + 0.5)))
+                else
+                    pb.timer:SetText(string.format("%.1fs", b.rem))
+                end
+            else
+                pb.timer:SetText("")
+            end
+            pb:Show()
+        end
+    elseif unlocked then
+        for i = 1, 3 do
+            shown = shown + 1
+            local pb = plyBuffs[shown]
+            pb.buffIdx = nil
+            pb.buffName = "Preview Buff"
+            pb.icon:SetTexture(BUFF_PREVIEW_ICONS[i])
+            pb.count:SetText("")
+            pb.timer:SetText(string.format("%.1fs", 6.0 + i * 3.0))
+            pb:Show()
+        end
+    end
+
+    for i = shown + 1, MAX_PLY_BUFFS do
+        plyBuffs[i].buffIdx = nil
+        plyBuffs[i].buffName = nil
+        plyBuffs[i]:Hide()
+    end
+end
+
+local function CollectTargetDebuffs(now)
+    local out = {}
+    local seen = {}
+
+    if type(AZS_DEBUFFS) == "table" then
+        local tGuid = UnitGUID("target")
+        local tUid = ExtractUnitIdFromGUID(tGuid)
+        local tLowName = string.lower(CleanUnitName(UnitName("target") or ""))
+        local atTime = tonumber(AZS_DEBUFFS_AT) or now
+        local elapsedSincePacket = math.max(0, now - atTime)
+
+        for _, d in pairs(AZS_DEBUFFS) do
+            if type(d) == "table" then
+                local uid = tonumber(d.id)
+                local dName = d.unitName and string.lower(CleanUnitName(d.unitName)) or ""
+                local matches = (tUid and uid and uid == tUid) or (not uid and dName ~= "" and dName == tLowName)
+                if matches then
+                    local perm = (tonumber(d.permanent) == 1)
+                    local secs = tonumber(d.secs) or tonumber(d.duration) or 0
+                    local rem = (not perm and secs > 0) and (secs - elapsedSincePacket) or 0
+                    if perm or secs == 0 or rem > -0.2 then
+                        local spId = tonumber(d.spell) or 0
+                        local key = (spId > 0) and tostring(spId) or tostring(d.name or "")
+                        if not seen[key] then
+                            seen[key] = true
+                            table.insert(out, {
+                                name = d.name or "Debuff",
+                                icon = ResolveDebuffIcon(spId, d.icon),
+                                count = tonumber(d.stacks) or 1,
+                                rem = (not perm and rem > 0) and rem or nil,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if table.getn(out) == 0 then
+        for i = 1, 32 do
+            local dName, _, dTex, count, _, _, expTime = UnitDebuff("target", i)
+            if not dName then break end
+            table.insert(out, {
+                idx = i,
+                name = dName,
+                icon = dTex or "Interface\\Icons\\INV_Misc_QuestionMark",
+                count = count or 1,
+                rem = (expTime and expTime > now) and (expTime - now) or nil,
+            })
+        end
+    end
+
+    return out
+end
+
+local PREVIEW_ICONS = {
+    "Interface\\Icons\\Ability_Rogue_Rupture",
+    "Interface\\Icons\\Spell_Shadow_ShadowWordPain",
+    "Interface\\Icons\\Ability_Gouge",
+}
+
+local function UpdateTargetDebuffs(exists, unlocked, now)
+    local tdCfg = (SilveryxdUIDB and SilveryxdUIDB.targetDebuffs) or { enabled = true, side = "TOP" }
+    if tdCfg.enabled == false then
+        for i = 1, MAX_TGT_DEBUFFS do
+            tgtDebuffs[i].debuffIdx = nil
+            tgtDebuffs[i].debuffName = nil
+            tgtDebuffs[i]:Hide()
+        end
+        return
+    end
+
+    SilveryxdUI:LayoutTargetDebuffs()
+
+    local shown = 0
+    if exists then
+        local list = CollectTargetDebuffs(now)
+        local limit = math.min(MAX_TGT_DEBUFFS, table.getn(list))
+        for i = 1, limit do
+            local d = list[i]
+            shown = shown + 1
+            local db = tgtDebuffs[shown]
+            db.debuffIdx = d.idx
+            db.debuffName = d.name
+            db.icon:SetTexture(d.icon)
+            db.count:SetText((d.count and d.count > 1) and tostring(d.count) or "")
+            if d.rem and d.rem > 0.05 then
+                if d.rem >= 10 then
+                    db.timer:SetText(string.format("%ds", math.floor(d.rem + 0.5)))
+                else
+                    db.timer:SetText(string.format("%.1fs", d.rem))
+                end
+            else
+                db.timer:SetText("")
+            end
+            db:Show()
+        end
+    elseif unlocked then
+        for i = 1, 3 do
+            shown = shown + 1
+            local db = tgtDebuffs[shown]
+            db.debuffIdx = nil
+            db.debuffName = "Preview Debuff"
+            db.icon:SetTexture(PREVIEW_ICONS[i])
+            db.count:SetText("")
+            db.timer:SetText(string.format("%.1fs", 4.0 + i * 2.5))
+            db:Show()
+        end
+    end
+
+    for i = shown + 1, MAX_TGT_DEBUFFS do
+        tgtDebuffs[i].debuffIdx = nil
+        tgtDebuffs[i].debuffName = nil
+        tgtDebuffs[i]:Hide()
+    end
+end
+
+local function UpdateUnitFrame(hud, now)
+    local isTarget = (hud == targetHUD)
+    local id = isTarget and "targethud" or "playerhud"
+    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels[id]
+    if cfg and cfg.shown == false then
+        hud:Hide()
+        if not isTarget then
+            for i = 1, MAX_PLY_BUFFS do plyBuffs[i]:Hide() end
+        end
+        return
+    end
+    if not hud:IsShown() then
+        hud:Show()
+    end
+
+    local unit = hud.unit
+    local exists = UnitExists(unit)
+    local unlocked = SilveryxdUIDB and not SilveryxdUIDB.locked
+    if not exists and not unlocked then
+        SetHUDAlphaVisible(hud, false)
+        if isTarget then
+            UpdateTargetDebuffs(false, false, now)
+        else
+            for i = 1, MAX_PLY_BUFFS do plyBuffs[i]:Hide() end
+        end
+        return
+    end
+    SetHUDAlphaVisible(hud, true)
+
+    if exists then
+        SetPortraitTexture(hud.portTex, unit)
+        local hp = UnitHealth(unit) or 0
+        local maxHp = UnitHealthMax(unit) or 1
+        if maxHp <= 0 then maxHp = 1 end
+        local pct = math.floor(((hp / maxHp) * 100) + 0.5)
+        local r, g, b = GetUnitBarColor(unit)
+        hud.hpBar:SetStatusBarColor(r, g, b)
+        hud.hpBar:SetMinMaxValues(0, maxHp)
+        hud.hpBar:SetValue(hp)
+        hud.nameTxt:SetText(CleanUnitName(UnitName(unit)) or unit)
+
+        if not isTarget then
+            local shield = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.sh)) or 0
+            local pbCfg = (SilveryxdUIDB and SilveryxdUIDB.playerBar) or {}
+            local showShTxt = (pbCfg.showShieldText ~= false)
+            local bgAlpha = tonumber(pbCfg.shieldBgAlpha) or 0.42
+            local meshBright = tonumber(pbCfg.shieldMeshBright) or 0.88
+            local totalHP = hp + math.max(0, shield)
+            hud.hpTxt:SetText(string.format("%d | %d%%", totalHP, pct))
+            if shield > 0 then
+                local barW = hud.hpBar:GetWidth() or 163
+                local ratio = math.min(1.0, shield / maxHp)
+                local w = math.max(4, barW * ratio)
+                hud.shieldWrap:SetWidth(w)
+                hud.shieldBg:SetTexture(0.18, 0.20, 0.24, bgAlpha)
+                hud.shieldMesh:SetVertexColor(meshBright, math.min(1, meshBright + 0.04), math.min(1, meshBright + 0.10), math.min(1, meshBright * 0.70))
+                hud.shieldMesh:SetTexCoord(0, math.max(1, w / 16), 0, 2)
+                hud.shieldTxt:SetText(showShTxt and ("+" .. SilveryxdUI:FormatSpacedInt(shield)) or "")
+                hud.shieldWrap:Show()
+            else
+                hud.shieldTxt:SetText("")
+                hud.shieldWrap:Hide()
+            end
+            UpdatePlayerBuffs(unlocked, now)
+        else
+            hud.hpTxt:SetText(string.format("%d | %d%%", hp, pct))
+            UpdateTargetDebuffs(true, unlocked, now)
+        end
+    else
+        SetPortraitTexture(hud.portTex, "player")
+        local c = (SilveryxdUIDB and SilveryxdUIDB.plates and SilveryxdUIDB.plates.boss) or { 0.68, 0.25, 0.95 }
+        hud.hpBar:SetStatusBarColor(c[1], c[2], c[3])
+        hud.hpBar:SetMinMaxValues(0, 100)
+        hud.hpBar:SetValue(100)
+        hud.nameTxt:SetText("Target Preview")
+        hud.hpTxt:SetText("100 | 100%")
+        if not isTarget then
+            hud.shieldTxt:SetText("")
+            hud.shieldWrap:Hide()
+            UpdatePlayerBuffs(unlocked, now)
+        else
+            UpdateTargetDebuffs(false, unlocked, now)
+        end
+    end
+end
+
+local function UpdateDashHUD(now)
+    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.dashhud
+    if cfg and cfg.shown == false then
+        dashHUD:Hide()
+        return
+    end
+    if not dashHUD:IsShown() then
+        dashHUD:Show()
+    end
+
+    local curCharges = 2
+    local maxCharges = 2
+    local rem = 0
+
+    if type(AZS_DASH) == "table" and AZS_DASH.seen then
+        curCharges = tonumber(AZS_DASH.n) or 0
+        maxCharges = math.max(1, math.min(MAX_DASH_DOTS, tonumber(AZS_DASH.m) or 2))
+        local at = tonumber(AZS_DASH.at) or 0
+        local cd = tonumber(AZS_DASH.cd) or 0
+        local rc = tonumber(AZS_DASH.rc) or cd
+        if curCharges <= 0 and at > 0 and cd > 0 then
+            rem = (at + cd) - now
+        elseif curCharges < maxCharges and at > 0 and rc > 0 then
+            rem = (at + rc) - now
+        end
+    end
+
+    local totalW = maxCharges * 7 + (maxCharges - 1) * 3
+    local startX = -totalW / 2
+    for i = 1, MAX_DASH_DOTS do
+        local dot = dashDots[i]
+        if i <= maxCharges then
+            dot:ClearAllPoints()
+            dot:SetPoint("TOPLEFT", dashBox, "BOTTOM", startX + (i - 1) * 10, -2)
+            if i <= curCharges then
+                dot:SetVertexColor(0.95, 0.80, 0.20, 1.0)
+            else
+                dot:SetVertexColor(0.30, 0.30, 0.35, 0.65)
+            end
+            dot:Show()
+        else
+            dot:Hide()
+        end
+    end
+
+    if rem > 0.05 then
+        if curCharges <= 0 then
+            dashIcon:SetVertexColor(0.45, 0.45, 0.45, 1)
+            dashCDTxt:SetTextColor(1.0, 0.25, 0.25)
+        else
+            dashIcon:SetVertexColor(0.80, 0.80, 0.80, 1)
+            dashCDTxt:SetTextColor(1.0, 0.92, 0.45)
+        end
+        dashCDTxt:SetText(string.format("%.1f", rem))
+    else
+        dashIcon:SetVertexColor(1, 1, 1, 1)
+        dashCDTxt:SetText("")
+    end
+end
+
+local function BuildActivePlayerBuffMap(now)
+    local byName, byTex, list = {}, {}, {}
+    for j = 1, 32 do
+        local bName, _, bTex, _, _, dur, expTime = UnitBuff("player", j)
+        if not bName then break end
+        local rem = (expTime and expTime > now) and (expTime - now) or nil
+        if rem then
+            byName[string.lower(bName)] = rem
+            if bTex then byTex[string.lower(bTex)] = rem end
+        end
+        table.insert(list, {
+            name = bName,
+            lowName = string.lower(bName),
+            tex = bTex,
+            lowTex = bTex and string.lower(bTex) or "",
+            dur = tonumber(dur) or 0,
+            expTime = tonumber(expTime) or 0,
+            rem = rem,
+        })
+    end
+    return byName, byTex, list
+end
+
+local function FormatCDValue(rem)
+    if rem >= 10 then
+        return tostring(math.floor(rem + 0.5))
+    else
+        return string.format("%.1f", rem)
+    end
+end
+
+local function GetSlotCooldownRemaining(i, s, entry, spellName, now)
+    local cdMax = (type(entry) == "table" and tonumber(entry.cdmax)) or nil
+    local start, dur, enable = GetActionCooldown(i)
+    if (not enable or enable ~= 1 or not start or start <= 0 or not dur or dur <= 1.5) and spellName and spellName ~= "" and GetSpellCooldown then
+        start, dur, enable = GetSpellCooldown(spellName)
+    end
+    if enable == 1 and start and start > 0 and dur and dur > 1.5 then
+        local effectiveDur = (cdMax and cdMax > 0) and math.min(dur, cdMax) or dur
+        local rem = (start + effectiveDur) - now
+        if rem > 0 then
+            return rem
+        end
+    end
+    if type(entry) == "table" then
+        local rawCD = tonumber(entry.cd) or tonumber(entry.rem) or 0
+        if rawCD > 0 then
+            if cdMax and cdMax > 0 then rawCD = math.min(rawCD, cdMax) end
+            return rawCD
+        end
+    end
+    return 0
+end
+
+local RACIAL_DEFS = {
+    ["perception"]            = { cycle = 30.0, dur = 10.0, icon = "Interface\\Icons\\Spell_Nature_Sleep" },
+    ["blood fury"]            = { cycle = 40.0, dur = 12.0, icon = "Interface\\Icons\\Racial_Orc_BerserkerStrength" },
+    ["berserking"]            = { cycle = 35.0, dur = 10.0, icon = "Interface\\Icons\\Racial_Troll_Berserk", reqId = 26297 },
+    ["stoneform"]             = { cycle = 30.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_UnholyStrength" },
+    ["will of the forsaken"]  = { cycle = 35.0, dur = 5.0,  icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" },
+    ["shadowmeld"]            = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Ambush" },
+    ["darkflight"]            = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Druid_Dash" },
+    ["dash"]                  = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Druid_Dash" },
+    ["war stomp"]             = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
+    ["warstomp"]              = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
+    ["quaking palm"]          = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_Monk_QuakingPalm" },
+    ["escape artist"]         = { cycle = 20.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_Rogue_Trip" },
+    ["arcane torrent"]        = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_Teleport" },
+    ["gift of the naaru"]     = { cycle = 35.0, dur = 15.0, icon = "Interface\\Icons\\Spell_Holy_HolyProtection" },
+    ["every man for himself"] = { cycle = 35.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_Charm" },
+}
+
+local RUNE_SPELL_IDS = {
+    [24378] = true,
+    [23505] = true,
+    [23493] = true,
+    [22734] = true,
+}
+
+local learnedRacialCycle = {}
+local racialState = nil
+local lastRunT = 0
+
+local function TriggerRacialProc(spellName, iconPath, now)
+    local low = string.lower(spellName)
+    local def = RACIAL_DEFS[low]
+    if not def then return end
+
+    local cycle = learnedRacialCycle[low] or def.cycle
+    if racialState and racialState.lowName == low and racialState.procAt then
+        local elapsedSinceLast = now - racialState.procAt
+        if elapsedSinceLast < 3.0 then
+            return
+        elseif elapsedSinceLast >= 14.0 and elapsedSinceLast <= 60.0 then
+            cycle = elapsedSinceLast
+            learnedRacialCycle[low] = cycle
+        end
+    end
+    racialState = {
+        name = spellName,
+        lowName = low,
+        icon = iconPath or def.icon,
+        procAt = now,
+        activeEnd = (def.dur > 0) and (now + def.dur) or 0,
+        cycleLen = cycle,
+        cycleEnd = now + cycle,
+        isBuffPresent = true,
+    }
+end
+
+local combatWatcher = CreateFrame("Frame")
+combatWatcher:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+combatWatcher:SetScript("OnEvent", function(_, _, _, subEvent, srcGUID, _, _, _, _, _, spellId, spellName)
+    if srcGUID ~= UnitGUID("player") or not spellName then return end
+    if subEvent ~= "SPELL_CAST_SUCCESS" and subEvent ~= "SPELL_AURA_APPLIED" and subEvent ~= "SPELL_DAMAGE" and subEvent ~= "SPELL_MISSED" then
+        return
+    end
+    local sId = tonumber(spellId) or 0
+    if RUNE_SPELL_IDS[sId] then return end
+    local low = string.lower(spellName)
+    local def = RACIAL_DEFS[low]
+    if not def then return end
+    if def.reqId and sId > 0 and sId ~= def.reqId then return end
+    TriggerRacialProc(spellName, def.icon, GetTime())
+end)
+
+local function UpdateRacialSlot(s, buffList, now)
+    local curRunT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
+    if curRunT > 0 and lastRunT > 0 and curRunT + 2 < lastRunT then
+        racialState = nil
+    end
+    lastRunT = curRunT
+
+    local azsName = nil
+    local hasRuneBerserking = false
+    if type(AZS_BUFFS) == "table" then
+        for _, ab in pairs(AZS_BUFFS) do
+            if type(ab) == "table" and tonumber(ab.spell) then
+                local sp = tonumber(ab.spell)
+                if RUNE_SPELL_IDS[sp] then
+                    hasRuneBerserking = true
+                else
+                    local spName = (type(AZS_SpellName) == "function") and AZS_SpellName(sp) or nil
+                    if spName then
+                        local lowSp = string.lower(spName)
+                        local def = RACIAL_DEFS[lowSp]
+                        if def and (not def.reqId or sp == def.reqId) then
+                            azsName = spName
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local matchedBuff = nil
+    for i = 1, table.getn(buffList) do
+        local b = buffList[i]
+        local def = RACIAL_DEFS[b.lowName]
+        if def then
+            if b.lowName == "berserking" and (hasRuneBerserking or (azsName and string.lower(azsName) ~= "berserking") or not azsName) then
+                -- Skip Berserking rune buff unless spell ID 26297 is active
+            else
+                matchedBuff = b
+                break
+            end
+        end
+    end
+
+    if matchedBuff or azsName then
+        local dispName = azsName or matchedBuff.name
+        local lowKey = string.lower(dispName)
+        local def = RACIAL_DEFS[lowKey]
+        local tex = (matchedBuff and matchedBuff.tex) or def.icon
+
+        if not racialState or racialState.lowName ~= lowKey or not racialState.isBuffPresent then
+            TriggerRacialProc(dispName, tex, now)
+        end
+        if racialState then
+            racialState.icon = tex
+            racialState.isBuffPresent = true
+            if matchedBuff and matchedBuff.expTime and matchedBuff.expTime > now then
+                racialState.activeEnd = matchedBuff.expTime
+            end
+        end
+    elseif racialState and racialState.isBuffPresent then
+        racialState.isBuffPresent = false
+        if racialState.activeEnd > now then
+            racialState.activeEnd = now
+        end
+    end
+
+    s.rankTxt:SetText("")
+    if not racialState then
+        s.box.racialTitle = nil
+        s.box.racialState = nil
+        s.icon:SetTexture(0.05, 0.05, 0.07, 0.85)
+        s.cdTxt:SetText("")
+        s.durTxt:SetText("")
+        return
+    end
+
+    s.icon:SetTexture(racialState.icon)
+    s.box.racialTitle = racialState.name
+
+    local activeRem = racialState.activeEnd - now
+    local cdRem = racialState.cycleEnd - now
+
+    if activeRem > 0.05 then
+        s.icon:SetVertexColor(1, 1, 1, 1)
+        s.cdTxt:SetText("")
+        s.durTxt:ClearAllPoints()
+        s.durTxt:SetPoint("BOTTOM", s.box, "TOP", 0, 1)
+        if activeRem >= 10 then
+            s.durTxt:SetText(string.format("%ds", math.floor(activeRem + 0.5)))
+        else
+            s.durTxt:SetText(string.format("%.1fs", activeRem))
+        end
+        s.box.racialState = string.format("Active: %.1fs remaining", activeRem)
+    elseif cdRem > 0.05 then
+        s.icon:SetVertexColor(0.45, 0.45, 0.45, 1)
+        s.durTxt:SetText("")
+        if cdRem < 3.0 then
+            s.cdTxt:SetTextColor(1.0, 0.25, 0.25)
+        else
+            s.cdTxt:SetTextColor(1.0, 0.92, 0.45)
+        end
+        s.cdTxt:SetText(FormatCDValue(cdRem))
+        s.box.racialState = string.format("Cooldown: %.1fs remaining", cdRem)
+    else
+        s.icon:SetVertexColor(1, 1, 1, 1)
+        s.cdTxt:SetText("")
+        s.durTxt:SetText("")
+        s.box.racialState = "Ready"
+    end
+end
+
+local function UpdateSkillSlots(now)
+    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.skillbarhud
+    if cfg and cfg.shown == false then
+        skillHUD:Hide()
+        return
+    end
+    if not skillHUD:IsShown() then
+        skillHUD:Show()
+    end
+
+    local buffByName, buffByTex, buffList = BuildActivePlayerBuffMap(now)
+
+    for i = 1, 6 do
+        local s = slots[i]
+        s.box.slotIndex = i
+        s.box.racialTitle = nil
+        local entry = (type(AZS_SPELLS) == "table") and AZS_SPELLS[i] or nil
+        local hasEntrySpell = (type(entry) == "table") and ((entry.spell and entry.spell ~= 0) or (entry.key and entry.key ~= ""))
+        local sName = (hasEntrySpell and entry.spell and type(AZS_SpellName) == "function") and AZS_SpellName(entry.spell) or nil
+        local tex = GetActionTexture(i)
+        if not tex and hasEntrySpell then
+            local origBtn = getglobal("AzerothSurvivorsActionBar1Button" .. i .. "Icon")
+            if origBtn and origBtn.GetTexture then
+                tex = origBtn:GetTexture()
+            end
+        end
+
+        if tex or hasEntrySpell then
+            s.icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark")
+            s.icon:SetVertexColor(1, 1, 1, 1)
+
+            local rawRem = GetSlotCooldownRemaining(i, s, entry, sName, now)
+            local remCD = 0
+            if rawRem > 0 then
+                if math.abs(rawRem - s.lastRawCD) > 0.15 then
+                    s.lastRawCD = rawRem
+                    s.lastRawAt = now
+                end
+                remCD = math.max(0, s.lastRawCD - (now - s.lastRawAt))
+            else
+                s.lastRawCD = 0
+            end
+
+            if remCD > 0.05 then
+                s.icon:SetVertexColor(0.45, 0.45, 0.45, 1)
+                if remCD < 3.0 then
+                    s.cdTxt:SetTextColor(1.0, 0.25, 0.25)
+                else
+                    s.cdTxt:SetTextColor(1.0, 0.92, 0.45)
+                end
+                s.cdTxt:SetText(FormatCDValue(remCD))
+            else
+                s.cdTxt:SetText("")
+            end
+
+            local rank = hasEntrySpell and tonumber(entry.rank) or nil
+            local showRank = (rank and rank > 1) and true or false
+            if showRank then
+                if rank >= 6 then
+                    s.rankTxt:SetTextColor(1.0, 0.30, 0.30)
+                elseif rank >= 4 then
+                    s.rankTxt:SetTextColor(0.35, 0.72, 1.0)
+                else
+                    s.rankTxt:SetTextColor(0.35, 0.90, 1.0)
+                end
+                s.rankTxt:SetText(tostring(rank))
+            else
+                s.rankTxt:SetText("")
+            end
+
+            local activeRem = sName and buffByName[string.lower(sName)] or nil
+            if not activeRem and tex then
+                activeRem = buffByTex[string.lower(tex)]
+            end
+
+            if activeRem and activeRem > 0.05 then
+                if activeRem >= 10 then
+                    s.durTxt:SetText(string.format("%ds", math.floor(activeRem + 0.5)))
+                else
+                    s.durTxt:SetText(string.format("%.1fs", activeRem))
+                end
+                s.durTxt:ClearAllPoints()
+                if showRank then
+                    s.rankTxt:ClearAllPoints()
+                    s.rankTxt:SetPoint("BOTTOM", s.box, "TOP", -7, 1)
+                    s.durTxt:SetPoint("LEFT", s.rankTxt, "RIGHT", 2, 0)
+                else
+                    s.durTxt:SetPoint("BOTTOM", s.box, "TOP", 0, 1)
+                end
+            else
+                s.durTxt:SetText("")
+                if showRank then
+                    s.rankTxt:ClearAllPoints()
+                    s.rankTxt:SetPoint("BOTTOM", s.box, "TOP", 0, 1)
+                end
+            end
+        else
+            s.lastRawCD = 0
+            s.icon:SetTexture(0.05, 0.05, 0.07, 0.85)
+            s.cdTxt:SetText("")
+            s.rankTxt:SetText("")
+            s.durTxt:SetText("")
+        end
+    end
+
+    UpdateRacialSlot(slots[7], buffList, now)
+end
+
+local DEFAULT_FRAMES_TO_HIDE = {
+    "AzerothSurvivorsUnitFramePlayer",
+    "AzerothSurvivorsUnitFrameTarget",
+    "AzerothSurvivorsActionBar1",
+    "AZSGearRow",
+    "AZSDashButton",
+}
+
+function SilveryxdUI:ApplyDefaultHUDVisibility()
+    local hideDef = SilveryxdUIDB and SilveryxdUIDB.hideDefaultHUD
+    for i = 1, table.getn(DEFAULT_FRAMES_TO_HIDE) do
+        local fr = getglobal(DEFAULT_FRAMES_TO_HIDE[i])
+        if fr then
+            if hideDef then
+                fr:SetAlpha(0)
+                fr:EnableMouse(false)
+                fr:Hide()
+            else
+                fr:SetAlpha(1)
+                fr:EnableMouse(true)
+                if DEFAULT_FRAMES_TO_HIDE[i] ~= "AzerothSurvivorsUnitFrameTarget" or UnitExists("target") then
+                    fr:Show()
+                end
+            end
+        end
+    end
+end
+
+local hudWatcher = CreateFrame("Frame", nil, UIParent)
+local elapsedSince = 0
+hudWatcher:SetScript("OnUpdate", function(self, elapsed)
+    elapsedSince = elapsedSince + (elapsed or 0.02)
+    if elapsedSince < 0.03 then return end
+    elapsedSince = 0
+    if not SilveryxdUIDB then return end
+    local now = GetTime()
+    UpdateUnitFrame(playerHUD, now)
+    UpdateUnitFrame(targetHUD, now)
+    UpdateDashHUD(now)
+    UpdateSkillSlots(now)
+    if SilveryxdUIDB.hideDefaultHUD then
+        for i = 1, table.getn(DEFAULT_FRAMES_TO_HIDE) do
+            local fr = getglobal(DEFAULT_FRAMES_TO_HIDE[i])
+            if fr and (fr:IsShown() or fr:GetAlpha() > 0) then
+                fr:SetAlpha(0)
+                fr:EnableMouse(false)
+                fr:Hide()
+            end
+        end
+    end
+end)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

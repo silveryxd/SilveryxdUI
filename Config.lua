@@ -2,7 +2,7 @@ local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Ver
 local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon"
 
 local cfgFrame = CreateFrame("Frame", "SilveryxdUIConfigFrame", UIParent)
-cfgFrame:SetWidth(485); cfgFrame:SetHeight(695); cfgFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+cfgFrame:SetWidth(495); cfgFrame:SetHeight(685); cfgFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 15)
 cfgFrame:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = false, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 }
@@ -10,15 +10,56 @@ cfgFrame:SetBackdrop({
 cfgFrame:SetBackdropColor(0.05, 0.05, 0.08, 1.0)
 cfgFrame:SetFrameStrata("FULLSCREEN_DIALOG")
 cfgFrame:SetFrameLevel(100)
+cfgFrame:SetClampedToScreen(true)
 cfgFrame:SetMovable(true); cfgFrame:EnableMouse(true); cfgFrame:RegisterForDrag("LeftButton")
 cfgFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
 cfgFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
 cfgFrame:Hide()
 
-local function ApplyConfigFrameAlpha()
+local cfgGrip = CreateFrame("Button", nil, cfgFrame)
+cfgGrip:SetWidth(16); cfgGrip:SetHeight(16); cfgGrip:SetPoint("BOTTOMRIGHT", cfgFrame, "BOTTOMRIGHT", -3, 3)
+cfgGrip:SetFrameLevel(cfgFrame:GetFrameLevel() + 10)
+cfgGrip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+cfgGrip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+cfgGrip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+
+local cfgStartY, cfgStartH = 0, 685
+cfgGrip:SetScript("OnMouseDown", function()
+    if SilveryxdUIDB and SilveryxdUIDB.locked then return end
+    cfgFrame.isResizingHeight = true
+    local _, cy = GetCursorPosition()
+    cfgStartY = cy / (cfgFrame:GetEffectiveScale() or 1)
+    cfgStartH = cfgFrame:GetHeight()
+end)
+cfgGrip:SetScript("OnMouseUp", function()
+    if cfgFrame.isResizingHeight then
+        cfgFrame.isResizingHeight = false
+        if SilveryxdUIDB then
+            SilveryxdUIDB.cfgHeight = math.floor(cfgFrame:GetHeight() + 0.5)
+        end
+    end
+end)
+cfgGrip:SetScript("OnUpdate", function()
+    if cfgFrame.isResizingHeight then
+        local _, cy = GetCursorPosition()
+        local curY = cy / (cfgFrame:GetEffectiveScale() or 1)
+        local newH = math.max(560, math.min(960, cfgStartH + (cfgStartY - curY)))
+        cfgFrame:SetHeight(newH)
+    end
+end)
+
+local function ApplyConfigFrameStyle()
     local a = (SilveryxdUIDB and tonumber(SilveryxdUIDB.cfgAlpha)) or 1.0
     a = math.max(0.20, math.min(1.00, a))
     cfgFrame:SetBackdropColor(0.05, 0.05, 0.08, a)
+    if SilveryxdUIDB and tonumber(SilveryxdUIDB.cfgHeight) and not cfgFrame.isResizingHeight then
+        cfgFrame:SetHeight(math.max(560, math.min(960, tonumber(SilveryxdUIDB.cfgHeight))))
+    end
+    if SilveryxdUIDB and SilveryxdUIDB.locked then
+        cfgGrip:Hide()
+    else
+        cfgGrip:Show()
+    end
 end
 
 local hdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -44,7 +85,7 @@ cfgAlphaSlider:SetScript("OnValueChanged", function(self)
         SilveryxdUIDB.cfgAlpha = val
     end
     cfgAlphaSliderText:SetText(string.format("Opacity: %d%%", math.floor(val * 100 + 0.5)))
-    ApplyConfigFrameAlpha()
+    ApplyConfigFrameStyle()
 end)
 
 local lockCB = CreateFrame("CheckButton", "SilveryxdUILockCB", cfgFrame, "UICheckButtonTemplate")
@@ -54,6 +95,7 @@ local lockCBTxt = getglobal(lockCB:GetName() .. "Text")
 lockCBTxt:SetFontObject("GameFontHighlightSmall"); lockCBTxt:SetText("Lock Windows")
 lockCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.locked = self:GetChecked() and true or false
+    ApplyConfigFrameStyle()
     SilveryxdUI:RefreshAllLayouts()
 end)
 
@@ -223,7 +265,7 @@ end
 
 local pbHdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 pbHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -194)
-pbHdr:SetText("Player Health Bar")
+pbHdr:SetText("Player Bar & Custom HUD")
 
 local pbWidthLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 pbWidthLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -218)
@@ -284,12 +326,122 @@ pbSprintCB:SetScript("OnClick", function(self)
     if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
 end)
 
+local shOpLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+shOpLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -244)
+
+local shOpDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
+shOpDown:SetPoint("LEFT", shOpLbl, "RIGHT", 4, 0)
+shOpDown:SetScript("OnClick", function()
+    local cur = tonumber(SilveryxdUIDB.playerBar.shieldBgAlpha) or 0.42
+    SilveryxdUIDB.playerBar.shieldBgAlpha = math.max(0.05, math.floor((cur - 0.05) * 100 + 0.5) / 100)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local shOpUp = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "+")
+shOpUp:SetPoint("LEFT", shOpDown, "RIGHT", 2, 0)
+shOpUp:SetScript("OnClick", function()
+    local cur = tonumber(SilveryxdUIDB.playerBar.shieldBgAlpha) or 0.42
+    SilveryxdUIDB.playerBar.shieldBgAlpha = math.min(1.00, math.floor((cur + 0.05) * 100 + 0.5) / 100)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local shMeshLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+shMeshLbl:SetPoint("LEFT", shOpUp, "RIGHT", 12, 0)
+
+local shMeshDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
+shMeshDown:SetPoint("LEFT", shMeshLbl, "RIGHT", 4, 0)
+shMeshDown:SetScript("OnClick", function()
+    local cur = tonumber(SilveryxdUIDB.playerBar.shieldMeshBright) or 0.88
+    SilveryxdUIDB.playerBar.shieldMeshBright = math.max(0.10, math.floor((cur - 0.05) * 100 + 0.5) / 100)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local shMeshUp = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "+")
+shMeshUp:SetPoint("LEFT", shMeshDown, "RIGHT", 2, 0)
+shMeshUp:SetScript("OnClick", function()
+    local cur = tonumber(SilveryxdUIDB.playerBar.shieldMeshBright) or 0.88
+    SilveryxdUIDB.playerBar.shieldMeshBright = math.min(1.00, math.floor((cur + 0.05) * 100 + 0.5) / 100)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local AURA_SIDES = { "TOP", "BOTTOM", "LEFT", "RIGHT" }
+local AURA_SIDE_LABELS = { TOP = "Pos: Top", BOTTOM = "Pos: Bot", LEFT = "Pos: Left", RIGHT = "Pos: Right" }
+
+local hideHudCB = CreateFrame("CheckButton", "SilveryxdUIHideHudCB", cfgFrame, "UICheckButtonTemplate")
+hideHudCB:SetWidth(20); hideHudCB:SetHeight(20); hideHudCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -266)
+local hideHudTxt = getglobal(hideHudCB:GetName() .. "Text")
+hideHudTxt:SetFontObject("GameFontHighlightSmall"); hideHudTxt:SetText("Hide Def HUD")
+hideHudCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.hideDefaultHUD = self:GetChecked() and true or false
+    if SilveryxdUI.ApplyDefaultHUDVisibility then SilveryxdUI:ApplyDefaultHUDVisibility() end
+end)
+
+local tgtDebuffCB = CreateFrame("CheckButton", "SilveryxdUITgtDebuffCB", cfgFrame, "UICheckButtonTemplate")
+tgtDebuffCB:SetWidth(20); tgtDebuffCB:SetHeight(20); tgtDebuffCB:SetPoint("LEFT", hideHudCB, "RIGHT", 86, 0)
+local tgtDebuffTxt = getglobal(tgtDebuffCB:GetName() .. "Text")
+tgtDebuffTxt:SetFontObject("GameFontHighlightSmall"); tgtDebuffTxt:SetText("Target Debuffs")
+tgtDebuffCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.targetDebuffs = SilveryxdUIDB.targetDebuffs or { enabled = true, side = "TOP" }
+    SilveryxdUIDB.targetDebuffs.enabled = self:GetChecked() and true or false
+end)
+
+local tgtDebuffSideBtn = SilveryxdUI:CreateButton(cfgFrame, 76, 20, "Pos: Top")
+tgtDebuffSideBtn:SetPoint("LEFT", tgtDebuffCB, "RIGHT", 86, 0)
+tgtDebuffSideBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+tgtDebuffSideBtn:SetScript("OnClick", function(self, mouseBtn)
+    SilveryxdUIDB.targetDebuffs = SilveryxdUIDB.targetDebuffs or { enabled = true, side = "TOP" }
+    local cur = SilveryxdUIDB.targetDebuffs.side or "TOP"
+    local curIdx = 1
+    for j = 1, 4 do
+        if AURA_SIDES[j] == cur then curIdx = j; break end
+    end
+    local nextIdx
+    if mouseBtn == "RightButton" then
+        nextIdx = (curIdx > 1) and (curIdx - 1) or 4
+    else
+        nextIdx = (curIdx < 4) and (curIdx + 1) or 1
+    end
+    SilveryxdUIDB.targetDebuffs.side = AURA_SIDES[nextIdx]
+    if SilveryxdUI.LayoutTargetDebuffs then SilveryxdUI:LayoutTargetDebuffs() end
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local plyBuffCB = CreateFrame("CheckButton", "SilveryxdUIPlyBuffCB", cfgFrame, "UICheckButtonTemplate")
+plyBuffCB:SetWidth(20); plyBuffCB:SetHeight(20); plyBuffCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -290)
+local plyBuffTxt = getglobal(plyBuffCB:GetName() .. "Text")
+plyBuffTxt:SetFontObject("GameFontHighlightSmall"); plyBuffTxt:SetText("Player Buffs")
+plyBuffCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
+    SilveryxdUIDB.playerBuffs.enabled = self:GetChecked() and true or false
+end)
+
+local plyBuffSideBtn = SilveryxdUI:CreateButton(cfgFrame, 76, 20, "Pos: Top")
+plyBuffSideBtn:SetPoint("LEFT", plyBuffCB, "RIGHT", 86, 0)
+plyBuffSideBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+plyBuffSideBtn:SetScript("OnClick", function(self, mouseBtn)
+    SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
+    local cur = SilveryxdUIDB.playerBuffs.side or "TOP"
+    local curIdx = 1
+    for j = 1, 4 do
+        if AURA_SIDES[j] == cur then curIdx = j; break end
+    end
+    local nextIdx
+    if mouseBtn == "RightButton" then
+        nextIdx = (curIdx > 1) and (curIdx - 1) or 4
+    else
+        nextIdx = (curIdx < 4) and (curIdx + 1) or 1
+    end
+    SilveryxdUIDB.playerBuffs.side = AURA_SIDES[nextIdx]
+    if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
 local chatHdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-chatHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -246)
+chatHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -318)
 chatHdr:SetText("Chat Box")
 
 local chatAlwaysCB = CreateFrame("CheckButton", "SilveryxdUIChatAlwaysCB", cfgFrame, "UICheckButtonTemplate")
-chatAlwaysCB:SetWidth(20); chatAlwaysCB:SetHeight(20); chatAlwaysCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -264)
+chatAlwaysCB:SetWidth(20); chatAlwaysCB:SetHeight(20); chatAlwaysCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -336)
 local chatAlwaysTxt = getglobal(chatAlwaysCB:GetName() .. "Text")
 chatAlwaysTxt:SetFontObject("GameFontHighlightSmall"); chatAlwaysTxt:SetText("Always Show Chat Chrome")
 chatAlwaysCB:SetScript("OnClick", function(self)
@@ -297,7 +449,7 @@ chatAlwaysCB:SetScript("OnClick", function(self)
 end)
 
 local chatFontLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-chatFontLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 220, -268)
+chatFontLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 220, -340)
 
 local chatFDown = SilveryxdUI:CreateButton(cfgFrame, 20, 20, "-")
 chatFDown:SetPoint("LEFT", chatFontLbl, "RIGHT", 6, 0)
@@ -316,11 +468,11 @@ chatFUp:SetScript("OnClick", function()
 end)
 
 local pmHdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-pmHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -296)
+pmHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -366)
 pmHdr:SetText("Party Class Marks")
 
 local pmEnableCB = CreateFrame("CheckButton", "SilveryxdUIPMEnableCB", cfgFrame, "UICheckButtonTemplate")
-pmEnableCB:SetWidth(20); pmEnableCB:SetHeight(20); pmEnableCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -314)
+pmEnableCB:SetWidth(20); pmEnableCB:SetHeight(20); pmEnableCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -384)
 local pmEnableTxt = getglobal(pmEnableCB:GetName() .. "Text")
 pmEnableTxt:SetFontObject("GameFontHighlightSmall"); pmEnableTxt:SetText("Enable")
 pmEnableCB:SetScript("OnClick", function(self)
@@ -381,7 +533,7 @@ pmYUp:SetScript("OnClick", function()
 end)
 
 local colHdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-colHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -346)
+colHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -414)
 colHdr:SetText("Spell Tracker Columns & Range Ring")
 
 local colCBs = {}
@@ -397,7 +549,7 @@ for i = 1, table.getn(COL_OPTS) do
     local opt = COL_OPTS[i]
     local cb = CreateFrame("CheckButton", "SilveryxdUIColCB" .. opt.key, cfgFrame, "UICheckButtonTemplate")
     cb:SetWidth(22); cb:SetHeight(22)
-    cb:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", opt.x, -364)
+    cb:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", opt.x, -432)
     local txt = getglobal(cb:GetName() .. "Text")
     txt:SetFontObject("GameFontHighlightSmall"); txt:SetText(opt.label)
     cb:SetScript("OnClick", function(self)
@@ -409,7 +561,7 @@ for i = 1, table.getn(COL_OPTS) do
 end
 
 local ringScaleLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-ringScaleLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 336, -369)
+ringScaleLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 336, -437)
 
 local ringScaleDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
 ringScaleDown:SetPoint("LEFT", ringScaleLbl, "RIGHT", 4, 0)
@@ -428,51 +580,112 @@ ringScaleUp:SetScript("OnClick", function()
 end)
 
 local modHdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-modHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -396)
-modHdr:SetText("Modules  (Show / Snap Target / Scale)")
+modHdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -462)
+modHdr:SetText("Modules  (Scrollable — L/R-Click Snap & Side)")
+
+local modBox = CreateFrame("Frame", nil, cfgFrame)
+modBox:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 12, -480)
+modBox:SetPoint("BOTTOMRIGHT", cfgFrame, "BOTTOMRIGHT", -12, 42)
+modBox:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = false, edgeSize = 10,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 }
+})
+modBox:SetBackdropColor(0.03, 0.03, 0.05, 0.70)
+modBox:SetBackdropBorderColor(0.25, 0.30, 0.42, 0.90)
+
+local modScroll = CreateFrame("ScrollFrame", "SilveryxdUIModScrollFrame", modBox, "UIPanelScrollFrameTemplate")
+modScroll:SetPoint("TOPLEFT", modBox, "TOPLEFT", 4, -5)
+modScroll:SetPoint("BOTTOMRIGHT", modBox, "BOTTOMRIGHT", -26, 5)
+modScroll:EnableMouseWheel(true)
+modScroll:SetScript("OnMouseWheel", function(self, delta)
+    local cur = self:GetVerticalScroll() or 0
+    local maxS = self:GetVerticalScrollRange() or 0
+    local nxt = math.max(0, math.min(maxS, cur - (delta * 28)))
+    self:SetVerticalScroll(nxt)
+end)
+
+local modContent = CreateFrame("Frame", "SilveryxdUIModScrollChild", modScroll)
+modContent:SetWidth(442)
+modContent:SetHeight(100)
+modScroll:SetScrollChild(modContent)
+
+local SNAP_SIDES = { "BOTTOM", "TOP", "LEFT", "RIGHT" }
+local SIDE_LABELS = { BOTTOM = "Bot", TOP = "Top", LEFT = "Left", RIGHT = "Right" }
 
 local moduleRows = {}
 local function BuildModuleRows()
     local order = SilveryxdUI.moduleOrder
-    for i = 1, table.getn(order) do
+    local count = table.getn(order)
+    for i = 1, count do
         local id = order[i]
         local mod = SilveryxdUI.modules[id]
         if not moduleRows[i] then
-            local row = CreateFrame("Frame", nil, cfgFrame)
+            local row = CreateFrame("Frame", nil, modContent)
             row:SetHeight(25)
-            row:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -416 - (i - 1) * 28)
-            row:SetPoint("TOPRIGHT", cfgFrame, "TOPRIGHT", -14, -416 - (i - 1) * 28)
+            row:SetWidth(440)
+            row:SetPoint("TOPLEFT", modContent, "TOPLEFT", 2, -2 - (i - 1) * 26)
 
             local cb = CreateFrame("CheckButton", "SilveryxdUIModCB" .. i, row, "UICheckButtonTemplate")
+            cb:SetWidth(20); cb:SetHeight(20)
             cb:SetPoint("LEFT", row, "LEFT", 0, 0)
             local cbTxt = getglobal(cb:GetName() .. "Text")
+            cbTxt:SetFontObject("GameFontHighlightSmall")
             cbTxt:SetText(mod.title)
             cb:SetScript("OnClick", function(self)
                 SilveryxdUIDB.panels[id].shown = self:GetChecked() and true or false
                 SilveryxdUI:RefreshAllLayouts()
             end)
 
-            local snapBtn = SilveryxdUI:CreateButton(row, 115, 20, "Snap: Free")
-            snapBtn:SetPoint("LEFT", row, "LEFT", 160, 0)
-            snapBtn:SetScript("OnClick", function()
+            local snapBtn = SilveryxdUI:CreateButton(row, 108, 20, "Snap: Free")
+            snapBtn:SetPoint("LEFT", row, "LEFT", 148, 0)
+            snapBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            snapBtn:SetScript("OnClick", function(self, mouseBtn)
                 local choices = { "none" }
                 for j = 1, table.getn(order) do
                     if order[j] ~= id then table.insert(choices, order[j]) end
                 end
+                local total = table.getn(choices)
                 local cur = SilveryxdUIDB.panels[id].snapTo or "none"
-                local nextIdx = 1
-                for j = 1, table.getn(choices) do
-                    if choices[j] == cur then nextIdx = j + 1; break end
+                local curIdx = 1
+                for j = 1, total do
+                    if choices[j] == cur then curIdx = j; break end
                 end
-                if nextIdx > table.getn(choices) then nextIdx = 1 end
+                local nextIdx
+                if mouseBtn == "RightButton" then
+                    nextIdx = (curIdx > 1) and (curIdx - 1) or total
+                else
+                    nextIdx = (curIdx < total) and (curIdx + 1) or 1
+                end
                 local picked = choices[nextIdx]
                 SilveryxdUIDB.panels[id].snapTo = (picked == "none") and nil or picked
                 SilveryxdUI:RefreshAllLayouts()
                 SilveryxdUI:UpdateConfigWindow()
             end)
 
-            local sDown = SilveryxdUI:CreateButton(row, 20, 20, "-")
-            sDown:SetPoint("LEFT", snapBtn, "RIGHT", 8, 0)
+            local sideBtn = SilveryxdUI:CreateButton(row, 42, 20, "Bot")
+            sideBtn:SetPoint("LEFT", snapBtn, "RIGHT", 4, 0)
+            sideBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            sideBtn:SetScript("OnClick", function(self, mouseBtn)
+                local cur = SilveryxdUIDB.panels[id].snapSide or "BOTTOM"
+                local curIdx = 1
+                for j = 1, 4 do
+                    if SNAP_SIDES[j] == cur then curIdx = j; break end
+                end
+                local nextIdx
+                if mouseBtn == "RightButton" then
+                    nextIdx = (curIdx > 1) and (curIdx - 1) or 4
+                else
+                    nextIdx = (curIdx < 4) and (curIdx + 1) or 1
+                end
+                SilveryxdUIDB.panels[id].snapSide = SNAP_SIDES[nextIdx]
+                SilveryxdUI:RefreshAllLayouts()
+                SilveryxdUI:UpdateConfigWindow()
+            end)
+
+            local sDown = SilveryxdUI:CreateButton(row, 18, 20, "-")
+            sDown:SetPoint("LEFT", sideBtn, "RIGHT", 5, 0)
             sDown:SetScript("OnClick", function()
                 local c = SilveryxdUIDB.panels[id]
                 c.scale = math.max(0.60, math.floor(((c.scale or 1.0) - 0.01) * 100 + 0.5) / 100)
@@ -480,9 +693,9 @@ local function BuildModuleRows()
             end)
 
             local sLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            sLbl:SetWidth(42); sLbl:SetPoint("LEFT", sDown, "RIGHT", 2, 0); sLbl:SetJustifyH("CENTER")
+            sLbl:SetWidth(36); sLbl:SetPoint("LEFT", sDown, "RIGHT", 2, 0); sLbl:SetJustifyH("CENTER")
 
-            local sUp = SilveryxdUI:CreateButton(row, 20, 20, "+")
+            local sUp = SilveryxdUI:CreateButton(row, 18, 20, "+")
             sUp:SetPoint("LEFT", sLbl, "RIGHT", 2, 0)
             sUp:SetScript("OnClick", function()
                 local c = SilveryxdUIDB.panels[id]
@@ -490,21 +703,21 @@ local function BuildModuleRows()
                 SilveryxdUI:RefreshAllLayouts(); SilveryxdUI:UpdateConfigWindow()
             end)
 
-            moduleRows[i] = { id = id, cb = cb, snapBtn = snapBtn, sLbl = sLbl }
+            moduleRows[i] = { id = id, cb = cb, snapBtn = snapBtn, sideBtn = sideBtn, sLbl = sLbl }
         end
     end
-    cfgFrame:SetHeight(474 + table.getn(order) * 28)
+    modContent:SetHeight(math.max(120, count * 26 + 6))
 end
 
 local clearCritsBtn = SilveryxdUI:CreateButton(cfgFrame, 120, 22, "Clear Crits")
-clearCritsBtn:SetPoint("BOTTOMLEFT", cfgFrame, "BOTTOMLEFT", 16, 14)
+clearCritsBtn:SetPoint("BOTTOMLEFT", cfgFrame, "BOTTOMLEFT", 16, 12)
 clearCritsBtn:SetScript("OnClick", function()
     if SilveryxdUI.ClearCrits then SilveryxdUI:ClearCrits() end
     SilveryxdUI:Print("Biggest Crits cleared.")
 end)
 
 local resetAllBtn = SilveryxdUI:CreateButton(cfgFrame, 145, 22, "Reset Default Layout")
-resetAllBtn:SetPoint("BOTTOMRIGHT", cfgFrame, "BOTTOMRIGHT", -16, 14)
+resetAllBtn:SetPoint("BOTTOMRIGHT", cfgFrame, "BOTTOMRIGHT", -20, 12)
 resetAllBtn:SetScript("OnClick", function()
     SilveryxdUI:ResetAllDefaults()
     SilveryxdUI:UpdateConfigWindow()
@@ -523,9 +736,18 @@ function SilveryxdUI:UpdateConfigWindow()
     local cAlpha = tonumber(SilveryxdUIDB.cfgAlpha) or 1.0
     cfgAlphaSlider:SetValue(cAlpha)
     cfgAlphaSliderText:SetText(string.format("Opacity: %d%%", math.floor(cAlpha * 100 + 0.5)))
-    ApplyConfigFrameAlpha()
+    ApplyConfigFrameStyle()
 
     lockCB:SetChecked(SilveryxdUIDB.locked)
+    hideHudCB:SetChecked(SilveryxdUIDB.hideDefaultHUD ~= false)
+    SilveryxdUIDB.targetDebuffs = SilveryxdUIDB.targetDebuffs or { enabled = true, side = "TOP" }
+    tgtDebuffCB:SetChecked(SilveryxdUIDB.targetDebuffs.enabled ~= false)
+    tgtDebuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.targetDebuffs.side or "TOP"] or "Pos: Top")
+
+    SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
+    plyBuffCB:SetChecked(SilveryxdUIDB.playerBuffs.enabled ~= false)
+    plyBuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerBuffs.side or "TOP"] or "Pos: Top")
+
     SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
     gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
     gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
@@ -550,6 +772,10 @@ function SilveryxdUI:UpdateConfigWindow()
         pbShieldCB:SetChecked(SilveryxdUIDB.playerBar.showShieldText ~= false)
         pbBuffsCB:SetChecked(SilveryxdUIDB.playerBar.showBuffs ~= false)
         pbSprintCB:SetChecked(SilveryxdUIDB.playerBar.showSprint ~= false)
+        local shOp = tonumber(SilveryxdUIDB.playerBar.shieldBgAlpha) or 0.42
+        local shMb = tonumber(SilveryxdUIDB.playerBar.shieldMeshBright) or 0.88
+        shOpLbl:SetText(string.format("Shield Op: %d%%", math.floor(shOp * 100 + 0.5)))
+        shMeshLbl:SetText(string.format("Mesh Bright: %d%%", math.floor(shMb * 100 + 0.5)))
     end
 
     if SilveryxdUIDB.chat then
@@ -584,6 +810,7 @@ function SilveryxdUI:UpdateConfigWindow()
                 snapLabel = "-> " .. SilveryxdUI.modules[pCfg.snapTo].title
             end
             r.snapBtn:SetText(snapLabel)
+            r.sideBtn:SetText(SIDE_LABELS[pCfg.snapSide or "BOTTOM"] or "Bot")
             r.sLbl:SetText(string.format("%d%%", math.floor((pCfg.scale or 1.0) * 100 + 0.5)))
         end
     end
@@ -640,9 +867,12 @@ initFrame:RegisterEvent("ADDON_LOADED")
 initFrame:SetScript("OnEvent", function(self, ev, addonName)
     if ev == "ADDON_LOADED" and addonName == "SilveryxdUI" then
         SilveryxdUI:InitDB()
-        ApplyConfigFrameAlpha()
+        ApplyConfigFrameStyle()
         SilveryxdUI:UpdateAlignmentGrid()
         SilveryxdUI:RefreshMinimapButton()
+        if SilveryxdUI.LayoutTargetDebuffs then SilveryxdUI:LayoutTargetDebuffs() end
+        if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
+        if SilveryxdUI.ApplyDefaultHUDVisibility then SilveryxdUI:ApplyDefaultHUDVisibility() end
         if SilveryxdUI.RefreshButtonTheme then SilveryxdUI:RefreshButtonTheme() end
         if SilveryxdUI.RefreshLevelUpButton then SilveryxdUI:RefreshLevelUpButton() end
         if SilveryxdUI.UpdateSpellColumns then SilveryxdUI:UpdateSpellColumns() end
@@ -661,6 +891,7 @@ SlashCmdList["SILVERYXDUI"] = function(msg)
     local c = string.lower(msg or "")
     if c == "lock" then
         SilveryxdUIDB.locked = not SilveryxdUIDB.locked
+        ApplyConfigFrameStyle()
         SilveryxdUI:RefreshAllLayouts(); SilveryxdUI:UpdateConfigWindow()
         SilveryxdUI:Print(SilveryxdUIDB.locked and "All windows locked." or "All windows unlocked.")
     elseif c == "reset" then
@@ -675,6 +906,15 @@ SlashCmdList["SILVERYXDUI"] = function(msg)
         end
     end
 end
+
+
+
+
+
+
+
+
+
 
 
 
