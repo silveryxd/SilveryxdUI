@@ -1,3 +1,5 @@
+local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Version")) or "1.0"
+
 local cfgFrame = CreateFrame("Frame", "SilveryxdUIConfigFrame", UIParent)
 cfgFrame:SetWidth(485); cfgFrame:SetHeight(670); cfgFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 cfgFrame:SetBackdrop({
@@ -20,7 +22,7 @@ end
 
 local hdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 hdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 16, -14)
-hdr:SetText("|cff66ccffSilveryxdUI|r  |cffaaaaaaControl Panel|r")
+hdr:SetText("|cff66ccffSilveryxdUI|r |cff88ddffv" .. ADDON_VERSION .. "|r  |cffaaaaaaControl Panel|r")
 
 local closeBtn = CreateFrame("Button", nil, cfgFrame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", cfgFrame, "TOPRIGHT", -4, -4)
@@ -570,7 +572,7 @@ mmBtn:SetScript("OnClick", function()
 end)
 mmBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("|cff66ccffSilveryxdUI|r")
+    GameTooltip:SetText("|cff66ccffSilveryxdUI|r |cff88ddffv" .. ADDON_VERSION .. "|r")
     GameTooltip:AddLine("Click to open Control Panel (/sui)", 1, 1, 1)
     GameTooltip:AddLine("Drag to move button", 0.7, 0.7, 0.7)
     GameTooltip:Show()
@@ -590,7 +592,7 @@ initFrame:SetScript("OnEvent", function(self, ev, addonName)
         if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
         BuildModuleRows()
         SilveryxdUI:RefreshAllLayouts()
-        SilveryxdUI:Print("Loaded! Type |cffffd100/sui|r or click the minimap button to configure.")
+        SilveryxdUI:Print("|cff88ddffv" .. ADDON_VERSION .. "|r loaded! Type |cffffd100/sui|r or click the minimap button to configure.")
     end
 end)
 
