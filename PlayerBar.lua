@@ -30,7 +30,6 @@ barWrap:SetBackdrop({
 barWrap:SetBackdropColor(0.04, 0.04, 0.04, 0.90)
 barWrap:SetBackdropBorderColor(0.15, 0.15, 0.15, 1.0)
 
--- Mount Sprint / Dash Cooldown & Charge Icon right next to the left side of the Health Bar
 local sprintBox = CreateFrame("Frame", nil, f)
 sprintBox:SetWidth(20); sprintBox:SetHeight(20)
 sprintBox:SetPoint("RIGHT", barWrap, "LEFT", -4, 0)
@@ -179,21 +178,16 @@ f:SetScript("OnUpdate", function(self, elapsed)
     hpBar:SetValue(hp)
 
     local shield = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.sh)) or 0
-    if shield > 0 then
+    if shield > 0 and pb.showShieldText ~= false then
         shieldBar:SetMinMaxValues(0, maxHp)
         shieldBar:SetValue(math.min(shield, maxHp))
-        if pb.showShieldText ~= false then
-            shieldText:SetText(SilveryxdUI:FormatSpacedInt(shield))
-        else
-            shieldText:SetText("")
-        end
+        shieldText:SetText(SilveryxdUI:FormatSpacedInt(shield))
         shieldBar:Show()
     else
         shieldText:SetText("")
         shieldBar:Hide()
     end
 
-    -- Update Mount Sprint / Dash icon & timer
     local now = GetTime()
     if pb.showSprint ~= false and type(AZS_DASH) == "table" and AZS_DASH.seen then
         sprintBox:Show()

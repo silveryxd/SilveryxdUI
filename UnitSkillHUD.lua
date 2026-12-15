@@ -739,12 +739,13 @@ local function UpdateUnitFrame(hud, now)
         if not isTarget then
             local shield = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.sh)) or 0
             local pbCfg = (SilveryxdUIDB and SilveryxdUIDB.playerBar) or {}
-            local showShTxt = (pbCfg.showShieldText ~= false)
+            local showShield = (pbCfg.showShieldText ~= false)
             local bgAlpha = tonumber(pbCfg.shieldBgAlpha) or 0.42
             local meshBright = tonumber(pbCfg.shieldMeshBright) or 0.88
             local totalHP = hp + math.max(0, shield)
             hud.hpTxt:SetText(string.format("%d | %d%%", totalHP, pct))
-            if shield > 0 then
+            hud.shieldTxt:SetText("")
+            if shield > 0 and showShield then
                 local barW = hud.hpBar:GetWidth() or 163
                 local ratio = math.min(1.0, shield / maxHp)
                 local w = math.max(4, barW * ratio)
@@ -752,10 +753,8 @@ local function UpdateUnitFrame(hud, now)
                 hud.shieldBg:SetTexture(0.18, 0.20, 0.24, bgAlpha)
                 hud.shieldMesh:SetVertexColor(meshBright, math.min(1, meshBright + 0.04), math.min(1, meshBright + 0.10), math.min(1, meshBright * 0.70))
                 hud.shieldMesh:SetTexCoord(0, math.max(1, w / 16), 0, 2)
-                hud.shieldTxt:SetText(showShTxt and ("+" .. SilveryxdUI:FormatSpacedInt(shield)) or "")
                 hud.shieldWrap:Show()
             else
-                hud.shieldTxt:SetText("")
                 hud.shieldWrap:Hide()
             end
             UpdatePlayerBuffs(unlocked, now)
@@ -1238,14 +1237,6 @@ hudWatcher:SetScript("OnUpdate", function(self, elapsed)
         end
     end
 end)
-
-
-
-
-
-
-
-
 
 
 
