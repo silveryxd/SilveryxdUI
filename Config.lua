@@ -1,7 +1,8 @@
 local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Version")) or "1.0"
+local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon"
 
 local cfgFrame = CreateFrame("Frame", "SilveryxdUIConfigFrame", UIParent)
-cfgFrame:SetWidth(485); cfgFrame:SetHeight(670); cfgFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+cfgFrame:SetWidth(485); cfgFrame:SetHeight(695); cfgFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 cfgFrame:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = false, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 }
@@ -47,25 +48,56 @@ cfgAlphaSlider:SetScript("OnValueChanged", function(self)
 end)
 
 local lockCB = CreateFrame("CheckButton", "SilveryxdUILockCB", cfgFrame, "UICheckButtonTemplate")
+lockCB:SetWidth(22); lockCB:SetHeight(22)
 lockCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -44)
-getglobal(lockCB:GetName() .. "Text"):SetText("Lock All Windows")
+local lockCBTxt = getglobal(lockCB:GetName() .. "Text")
+lockCBTxt:SetFontObject("GameFontHighlightSmall"); lockCBTxt:SetText("Lock Windows")
 lockCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.locked = self:GetChecked() and true or false
     SilveryxdUI:RefreshAllLayouts()
 end)
 
-local alphaValText = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-alphaValText:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 172, -48)
+local gridCB = CreateFrame("CheckButton", "SilveryxdUIGridCB", cfgFrame, "UICheckButtonTemplate")
+gridCB:SetWidth(22); gridCB:SetHeight(22)
+gridCB:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 122, -44)
+local gridCBTxt = getglobal(gridCB:GetName() .. "Text")
+gridCBTxt:SetFontObject("GameFontHighlightSmall"); gridCBTxt:SetText("Grid")
+gridCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.grid.enabled = self:GetChecked() and true or false
+    SilveryxdUI:UpdateAlignmentGrid()
+end)
 
-local alphaDown = SilveryxdUI:CreateButton(cfgFrame, 20, 20, "-")
-alphaDown:SetPoint("LEFT", alphaValText, "RIGHT", 4, 0)
+local gridSzLbl = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+gridSzLbl:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 176, -49)
+
+local gridSzDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
+gridSzDown:SetPoint("LEFT", gridSzLbl, "RIGHT", 3, 0)
+gridSzDown:SetScript("OnClick", function()
+    SilveryxdUIDB.grid.size = math.max(16, (tonumber(SilveryxdUIDB.grid.size) or 32) - 8)
+    SilveryxdUI:UpdateAlignmentGrid()
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local gridSzUp = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "+")
+gridSzUp:SetPoint("LEFT", gridSzDown, "RIGHT", 2, 0)
+gridSzUp:SetScript("OnClick", function()
+    SilveryxdUIDB.grid.size = math.min(128, (tonumber(SilveryxdUIDB.grid.size) or 32) + 8)
+    SilveryxdUI:UpdateAlignmentGrid()
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local alphaValText = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+alphaValText:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 268, -49)
+
+local alphaDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
+alphaDown:SetPoint("LEFT", alphaValText, "RIGHT", 3, 0)
 alphaDown:SetScript("OnClick", function()
     SilveryxdUIDB.bgAlpha = math.max(0.00, math.floor(((SilveryxdUIDB.bgAlpha or 0.85) - 0.01) * 100 + 0.5) / 100)
     SilveryxdUI:RefreshAllLayouts()
     SilveryxdUI:UpdateConfigWindow()
 end)
 
-local alphaUp = SilveryxdUI:CreateButton(cfgFrame, 20, 20, "+")
+local alphaUp = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "+")
 alphaUp:SetPoint("LEFT", alphaDown, "RIGHT", 2, 0)
 alphaUp:SetScript("OnClick", function()
     SilveryxdUIDB.bgAlpha = math.min(1.00, math.floor(((SilveryxdUIDB.bgAlpha or 0.85) + 0.01) * 100 + 0.5) / 100)
@@ -74,10 +106,10 @@ alphaUp:SetScript("OnClick", function()
 end)
 
 local partyTipText = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-partyTipText:SetPoint("LEFT", alphaUp, "RIGHT", 8, 0)
+partyTipText:SetPoint("LEFT", alphaUp, "RIGHT", 6, 0)
 
-local partyTipDown = SilveryxdUI:CreateButton(cfgFrame, 20, 20, "-")
-partyTipDown:SetPoint("LEFT", partyTipText, "RIGHT", 4, 0)
+local partyTipDown = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "-")
+partyTipDown:SetPoint("LEFT", partyTipText, "RIGHT", 3, 0)
 partyTipDown:SetScript("OnClick", function()
     SilveryxdUIDB.party = SilveryxdUIDB.party or {}
     local cur = tonumber(SilveryxdUIDB.party.tooltipScale) or 1.0
@@ -85,7 +117,7 @@ partyTipDown:SetScript("OnClick", function()
     SilveryxdUI:UpdateConfigWindow()
 end)
 
-local partyTipUp = SilveryxdUI:CreateButton(cfgFrame, 20, 20, "+")
+local partyTipUp = SilveryxdUI:CreateButton(cfgFrame, 18, 18, "+")
 partyTipUp:SetPoint("LEFT", partyTipDown, "RIGHT", 2, 0)
 partyTipUp:SetScript("OnClick", function()
     SilveryxdUIDB.party = SilveryxdUIDB.party or {}
@@ -163,12 +195,13 @@ local function OpenSwatchColorPicker(tbl, key)
 end
 
 local SWATCH_DEFS = {
-    { group = "plates", key = "elite",     label = "Elite",      x = 18,  y = -134 },
-    { group = "plates", key = "guardian",  label = "Guardian",   x = 158, y = -134 },
-    { group = "plates", key = "boss",      label = "Boss",       x = 298, y = -134 },
-    { group = "theme",  key = "btnBg",     label = "Btn Fill",   x = 18,  y = -160 },
-    { group = "theme",  key = "btnBorder", label = "Btn Border", x = 158, y = -160 },
-    { group = "theme",  key = "btnHover",  label = "Btn Hover",  x = 298, y = -160 },
+    { group = "plates",     key = "elite",     label = "Elite",      x = 18,  y = -134 },
+    { group = "plates",     key = "guardian",  label = "Guardian",   x = 128, y = -134 },
+    { group = "plates",     key = "boss",      label = "Boss",       x = 248, y = -134 },
+    { group = "levelUpBtn", key = "color",     label = "Level-Up",   x = 358, y = -134 },
+    { group = "theme",      key = "btnBg",     label = "Btn Fill",   x = 18,  y = -160 },
+    { group = "theme",      key = "btnBorder", label = "Btn Border", x = 158, y = -160 },
+    { group = "theme",      key = "btnHover",  label = "Btn Hover",  x = 298, y = -160 },
 }
 for i = 1, table.getn(SWATCH_DEFS) do
     local sd = SWATCH_DEFS[i]
@@ -493,9 +526,13 @@ function SilveryxdUI:UpdateConfigWindow()
     ApplyConfigFrameAlpha()
 
     lockCB:SetChecked(SilveryxdUIDB.locked)
+    SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
+    gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
+    gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
+
     alphaValText:SetText(string.format("Bg: %d%%", math.floor((SilveryxdUIDB.bgAlpha or 0.85) * 100 + 0.5)))
     local pTipScale = (SilveryxdUIDB.party and tonumber(SilveryxdUIDB.party.tooltipScale)) or 1.0
-    partyTipText:SetText(string.format("Party Tip: %d%%", math.floor(pTipScale * 100 + 0.5)))
+    partyTipText:SetText(string.format("Tip: %d%%", math.floor(pTipScale * 100 + 0.5)))
     plateEnableCB:SetChecked(SilveryxdUIDB.plates.enabled)
     plateClickCB:SetChecked(SilveryxdUIDB.plates.clickThrough)
     plateDebuffsCB:SetChecked(SilveryxdUIDB.plates.showDebuffs ~= false)
@@ -553,20 +590,39 @@ function SilveryxdUI:UpdateConfigWindow()
 end
 
 local mmBtn = CreateFrame("Button", "SilveryxdUIMinimapButton", Minimap)
-mmBtn:SetWidth(31); mmBtn:SetHeight(31); mmBtn:SetFrameStrata("MEDIUM"); mmBtn:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 2, -2)
+mmBtn:SetWidth(33); mmBtn:SetHeight(33); mmBtn:SetFrameStrata("MEDIUM"); mmBtn:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 2, -2)
 mmBtn:SetMovable(true); mmBtn:RegisterForDrag("LeftButton")
 mmBtn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
 local mmIcon = mmBtn:CreateTexture(nil, "BACKGROUND")
-mmIcon:SetWidth(20); mmIcon:SetHeight(20); mmIcon:SetPoint("CENTER", mmBtn, "CENTER", 0, 1)
-mmIcon:SetTexture("Interface\\Icons\\INV_Misc_Gem_Sapphire_02")
+mmIcon:SetWidth(21); mmIcon:SetHeight(21); mmIcon:SetPoint("CENTER", mmBtn, "CENTER", 0, 1)
+mmIcon:SetTexture(CUSTOM_MINIMAP_ICON)
 
 local mmBorder = mmBtn:CreateTexture(nil, "OVERLAY")
-mmBorder:SetWidth(52); mmBorder:SetHeight(52); mmBorder:SetPoint("TOPLEFT", mmBtn, "TOPLEFT", 0, 0)
+mmBorder:SetWidth(56); mmBorder:SetHeight(56); mmBorder:SetPoint("TOPLEFT", mmBtn, "TOPLEFT", -2, 2)
 mmBorder:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 
-mmBtn:SetScript("OnDragStart", function(self) self:StartMoving() end)
-mmBtn:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+function SilveryxdUI:RefreshMinimapButton()
+    if not SilveryxdUIDB then return end
+    mmIcon:SetTexture(CUSTOM_MINIMAP_ICON)
+    local pos = SilveryxdUIDB.minimapPos
+    if type(pos) == "table" and pos.point then
+        mmBtn:ClearAllPoints()
+        mmBtn:SetPoint(pos.point, Minimap, pos.relPoint or pos.point, pos.x or 2, pos.y or -2)
+    end
+end
+
+mmBtn:SetScript("OnDragStart", function(self)
+    if SilveryxdUIDB and SilveryxdUIDB.locked then return end
+    self:StartMoving()
+end)
+mmBtn:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if SilveryxdUIDB then
+        local p, _, rp, x, y = self:GetPoint()
+        SilveryxdUIDB.minimapPos = { point = p, relPoint = rp, x = x, y = y }
+    end
+end)
 mmBtn:SetScript("OnClick", function()
     if cfgFrame:IsShown() then cfgFrame:Hide() else SilveryxdUI:UpdateConfigWindow(); cfgFrame:Show() end
 end)
@@ -574,7 +630,7 @@ mmBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("|cff66ccffSilveryxdUI|r |cff88ddffv" .. ADDON_VERSION .. "|r")
     GameTooltip:AddLine("Click to open Control Panel (/sui)", 1, 1, 1)
-    GameTooltip:AddLine("Drag to move button", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Drag to move button (when unlocked)", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 mmBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -585,7 +641,10 @@ initFrame:SetScript("OnEvent", function(self, ev, addonName)
     if ev == "ADDON_LOADED" and addonName == "SilveryxdUI" then
         SilveryxdUI:InitDB()
         ApplyConfigFrameAlpha()
+        SilveryxdUI:UpdateAlignmentGrid()
+        SilveryxdUI:RefreshMinimapButton()
         if SilveryxdUI.RefreshButtonTheme then SilveryxdUI:RefreshButtonTheme() end
+        if SilveryxdUI.RefreshLevelUpButton then SilveryxdUI:RefreshLevelUpButton() end
         if SilveryxdUI.UpdateSpellColumns then SilveryxdUI:UpdateSpellColumns() end
         if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
         if SilveryxdUI.RefreshChatBox then SilveryxdUI:RefreshChatBox() end
@@ -616,6 +675,9 @@ SlashCmdList["SILVERYXDUI"] = function(msg)
         end
     end
 end
+
+
+
 
 
 

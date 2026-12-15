@@ -5,10 +5,18 @@ local DEFAULTS = {
     locked = false,
     bgAlpha = 0.85,
     cfgAlpha = 0.95,
+    minimapPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 2, y = -2 },
+    grid = {
+        enabled = false,
+        size = 32,
+    },
     theme = {
         btnBg     = { 0.14, 0.16, 0.22 },
         btnBorder = { 0.45, 0.55, 0.75 },
         btnHover  = { 0.24, 0.30, 0.42 },
+    },
+    levelUpBtn = {
+        color = { 0.95, 0.72, 0.10 },
     },
     plates = {
         enabled = true,
@@ -47,12 +55,13 @@ local DEFAULTS = {
         alwaysShow = false,
     },
     panels = {
-        spells    = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = -300, y = 0 },
-        jewelry   = { shown = true, scale = 1.0, snapTo = "spells", point = "CENTER", relPoint = "CENTER", x = -300, y = -160 },
-        run       = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = 140 },
-        crits     = { shown = true, scale = 1.0, snapTo = "run",    point = "CENTER", relPoint = "CENTER", x = 300,  y = -145 },
-        stats     = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = -150 },
-        playerbar = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = -95 },
+        spells     = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = -300, y = 0 },
+        jewelry    = { shown = true, scale = 1.0, snapTo = "spells", point = "CENTER", relPoint = "CENTER", x = -300, y = -160 },
+        run        = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = 140 },
+        crits      = { shown = true, scale = 1.0, snapTo = "run",    point = "CENTER", relPoint = "CENTER", x = 300,  y = -145 },
+        stats      = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 300,  y = -150 },
+        playerbar  = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = -95 },
+        levelupbtn = { shown = true, scale = 1.0, snapTo = nil,      point = "CENTER", relPoint = "CENTER", x = 0,    y = 115 },
     },
 }
 
@@ -109,6 +118,17 @@ function SilveryxdUI:RefreshButtonTheme()
     for i = 1, table.getn(self.themedButtons) do
         self:StyleButton(self.themedButtons[i])
     end
+    if self.RefreshLevelUpButton then
+        self:RefreshLevelUpButton()
+    end
+end
+
+if GameTooltip and GameTooltip.HookScript then
+    GameTooltip:HookScript("OnShow", function(self)
+        if SilveryxdUIDB and not SilveryxdUIDB.locked then
+            self:Hide()
+        end
+    end)
 end
 
 function SilveryxdUI:CreateButton(parent, width, height, text)
@@ -140,6 +160,107 @@ function SilveryxdUI:CreateButton(parent, width, height, text)
     self:StyleButton(b)
     table.insert(self.themedButtons, b)
     return b
+end
+
+local gridFrame = nil
+local gridLines = {}
+
+function SilveryxdUI:UpdateAlignmentGrid()
+    local gCfg = SilveryxdUIDB and SilveryxdUIDB.grid
+    if not gCfg or not gCfg.enabled then
+        if gridFrame then gridFrame:Hide() end
+        return
+    end
+
+    if not gridFrame then
+        gridFrame = CreateFrame("Frame", "SilveryxdUI_AlignmentGrid", UIParent)
+        gridFrame:SetAllPoints(UIParent)
+        gridFrame:SetFrameStrata("BACKGROUND")
+        gridFrame:SetFrameLevel(1)
+    end
+
+    for i = 1, table.getn(gridLines) do
+        gridLines[i]:Hide()
+    end
+
+    local step = math.max(16, math.min(128, tonumber(gCfg.size) or 32))
+    local sw = UIParent:GetWidth() or 1920
+    local sh = UIParent:GetHeight() or 1080
+    local halfW = sw / 2
+    local halfH = sh / 2
+    local idx = 0
+
+    local function GetLine()
+        idx = idx + 1
+        if not gridLines[idx] then
+            gridLines[idx] = gridFrame:CreateTexture(nil, "BACKGROUND")
+        end
+        return gridLines[idx]
+    end
+
+    local cx = GetLine()
+    cx:ClearAllPoints()
+    cx:SetWidth(2)
+    cx:SetHeight(sh)
+    cx:SetPoint("CENTER", gridFrame, "CENTER", 0, 0)
+    cx:SetTexture(0.25, 0.85, 1.0, 0.65)
+    cx:Show()
+
+    local cy = GetLine()
+    cy:ClearAllPoints()
+    cy:SetWidth(sw)
+    cy:SetHeight(2)
+    cy:SetPoint("CENTER", gridFrame, "CENTER", 0, 0)
+    cy:SetTexture(0.25, 0.85, 1.0, 0.65)
+    cy:Show()
+
+    local x = step
+    while x < halfW do
+        local isMajor = (math.mod(x, step * 4) == 0)
+        local a = isMajor and 0.35 or 0.16
+        local l1 = GetLine()
+        l1:ClearAllPoints()
+        l1:SetWidth(1)
+        l1:SetHeight(sh)
+        l1:SetPoint("CENTER", gridFrame, "CENTER", x, 0)
+        l1:SetTexture(1, 1, 1, a)
+        l1:Show()
+
+        local l2 = GetLine()
+        l2:ClearAllPoints()
+        l2:SetWidth(1)
+        l2:SetHeight(sh)
+        l2:SetPoint("CENTER", gridFrame, "CENTER", -x, 0)
+        l2:SetTexture(1, 1, 1, a)
+        l2:Show()
+
+        x = x + step
+    end
+
+    local y = step
+    while y < halfH do
+        local isMajor = (math.mod(y, step * 4) == 0)
+        local a = isMajor and 0.35 or 0.16
+        local l1 = GetLine()
+        l1:ClearAllPoints()
+        l1:SetWidth(sw)
+        l1:SetHeight(1)
+        l1:SetPoint("CENTER", gridFrame, "CENTER", 0, y)
+        l1:SetTexture(1, 1, 1, a)
+        l1:Show()
+
+        local l2 = GetLine()
+        l2:ClearAllPoints()
+        l2:SetWidth(sw)
+        l2:SetHeight(1)
+        l2:SetPoint("CENTER", gridFrame, "CENTER", 0, -y)
+        l2:SetTexture(1, 1, 1, a)
+        l2:Show()
+
+        y = y + step
+    end
+
+    gridFrame:Show()
 end
 
 SilveryxdUI.modules = {}
@@ -215,10 +336,15 @@ function SilveryxdUI:ResetAllDefaults()
         end
     end
     SilveryxdUIDB.cfgAlpha = 0.95
+    SilveryxdUIDB.minimapPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 2, y = -2 }
+    SilveryxdUIDB.grid = { enabled = false, size = 32 }
     SilveryxdUIDB.theme = {
         btnBg     = { 0.14, 0.16, 0.22 },
         btnBorder = { 0.45, 0.55, 0.75 },
         btnHover  = { 0.24, 0.30, 0.42 },
+    }
+    SilveryxdUIDB.levelUpBtn = {
+        color = { 0.95, 0.72, 0.10 },
     }
     SilveryxdUIDB.spellCols = { tgt = true, rng = true, aoe = true, dur = true, cd = true }
     SilveryxdUIDB.playerBar = { width = 165, hpMode = "both", showShieldText = true, showBuffs = true, showSprint = true }
@@ -230,6 +356,8 @@ function SilveryxdUI:ResetAllDefaults()
     SilveryxdUIDB.plates.guardian = { 0.20, 0.60, 1.00 }
     SilveryxdUIDB.plates.boss = { 0.68, 0.25, 0.95 }
     self:RefreshButtonTheme()
+    self:UpdateAlignmentGrid()
+    if SilveryxdUI.RefreshMinimapButton then SilveryxdUI:RefreshMinimapButton() end
     if SilveryxdUI.UpdateSpellColumns then SilveryxdUI:UpdateSpellColumns() end
     if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
     if SilveryxdUI.RefreshChatBox then SilveryxdUI:RefreshChatBox() end
@@ -285,6 +413,7 @@ function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
             if SilveryxdUI.UpdateConfigWindow then SilveryxdUI:UpdateConfigWindow() end
         end
         self.isDragging = true
+        if GameTooltip then GameTooltip:Hide() end
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
@@ -306,8 +435,5 @@ function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
     self:RegisterModule(id, titleText, f, defaultPos)
     return f
 end
-
-
-
 
 

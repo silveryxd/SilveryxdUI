@@ -14,6 +14,7 @@ CharacterStats.lua
 BossPlates.lua
 SkipJewel.lua
 StoreLevels.lua
+LevelUpButton.lua
 PlayerBar.lua
 DamageMeter.lua
 LootTracker.lua
