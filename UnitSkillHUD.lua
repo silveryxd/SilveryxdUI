@@ -107,6 +107,7 @@ local function CreateUnitHUD(id, title, isTarget, defaultPos)
     local TOTAL_W = BAR_W + PORT_SZ - 1
 
     local p = SilveryxdUI:CreatePanel(id, title, TOTAL_W, PORT_SZ, defaultPos)
+    p:SetFrameStrata("BACKGROUND")
     p:SetBackdrop(nil)
     p.title:Hide()
     p.isCustomHUD = true
@@ -202,6 +203,7 @@ end
 local dashHUD = SilveryxdUI:CreatePanel("dashhud", "Dash / Sprint (HUD)", 32, 32, {
     shown = true, scale = 1.0, snapTo = "playerhud", snapSide = "LEFT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 18, y = 26
 })
+dashHUD:SetFrameStrata("BACKGROUND")
 dashHUD:SetBackdrop(nil)
 dashHUD.title:Hide()
 dashHUD.isCustomHUD = true
@@ -284,6 +286,7 @@ end
 local skillHUD = SilveryxdUI:CreatePanel("skillbarhud", "Skill Bar (HUD)", 218, 32, {
     shown = true, scale = 1.0, snapTo = "playerhud", snapSide = "RIGHT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 254, y = 26
 })
+skillHUD:SetFrameStrata("BACKGROUND")
 skillHUD:SetBackdrop(nil)
 skillHUD.title:Hide()
 skillHUD.isCustomHUD = true
@@ -1309,6 +1312,7 @@ hudWatcher:SetScript("OnUpdate", function(self, elapsed)
         end
     end
 end)
+
 
 
 
