@@ -202,9 +202,27 @@ local function GetSpellMetrics(key)
     if colonPos then
         _, _, aoeYd = string.find(string.sub(tip, colonPos + 1), "(%d+%.?%d*)%s*yd")
     end
-    if not aoeYd then _, _, aoeYd = string.find(tip, "(%d+%.?%d*)%s*yd%s*radius") end
-    if not aoeYd and firstYd and not tgtNum then
-        aoeYd = firstYd; firstYd = nil
+    if not aoeYd then _, _, aoeYd = string.find(low, "every enemy within%s+(%d+%.?%d*)%s*yd") end
+    if not aoeYd then _, _, aoeYd = string.find(low, "all enemies within%s+(%d+%.?%d*)%s*yd") end
+    if not aoeYd then _, _, aoeYd = string.find(low, "(%d+%.?%d*)%s*yd%s*radius") end
+    if not aoeYd then _, _, aoeYd = string.find(low, "around[^%.]+within%s+(%d+%.?%d*)%s*yd") end
+    if not aoeYd and not tgtNum then
+        _, _, aoeYd = string.find(low, "enemies within%s+(%d+%.?%d*)%s*yd")
+    end
+
+    local isAoEText = (not tgtNum) and (
+        string.find(low, "all enemies", 1, true)
+        or string.find(low, "every enemy", 1, true)
+        or string.find(low, "enemies within", 1, true)
+        or string.find(low, "nearby enemies", 1, true)
+        or string.find(low, "radius", 1, true)
+        or string.find(low, "cone", 1, true)
+        or string.find(low, "splash", 1, true)
+    )
+
+    if not aoeYd and firstYd and isAoEText then
+        aoeYd = firstYd
+        firstYd = nil
     end
 
     local clean = string.gsub(tip, "[Ee]very%s+%d+%.?%d*%s*sec%.?", "")
@@ -213,7 +231,17 @@ local function GetSpellMetrics(key)
         if table.getn(durs) < 2 then table.insert(durs, num) end
     end
 
-    local tgtStr = tgtNum and ("|cffff8c66" .. tgtNum .. "|r") or (aoeYd and "|cffff8c66All|r" or "|cff888888--|r")
+    local tgtStr
+    if tgtNum then
+        tgtStr = "|cffff8c66" .. tgtNum .. "|r"
+    elseif aoeYd or isAoEText then
+        tgtStr = "|cffff8c66All|r"
+    elseif firstYd then
+        tgtStr = "|cffff8c661|r"
+    else
+        tgtStr = "|cff888888--|r"
+    end
+
     local rngStr = firstYd and ("|cff66ccff" .. firstYd .. "yd|r") or "|cff888888--|r"
     local aoeStr = aoeYd and ("|cffb88ce8" .. aoeYd .. "yd|r") or "|cff888888--|r"
     local durStr = (table.getn(durs) > 0) and ("|cff66e08c" .. table.concat(durs, "/") .. "s|r") or "|cff888888--|r"
@@ -381,10 +409,6 @@ f:SetScript("OnUpdate", function(self, elapsed)
     f:SetHeight(math.max(48, 32 + activeCount * 19))
     SilveryxdUI:RefreshAllLayouts()
 end)
-
-
-
-
 
 
 
