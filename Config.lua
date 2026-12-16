@@ -416,7 +416,7 @@ plyBuffCB:SetScript("OnClick", function(self)
 end)
 
 local plyBuffSideBtn = SilveryxdUI:CreateButton(cfgFrame, 76, 20, "Pos: Top")
-plyBuffSideBtn:SetPoint("LEFT", plyBuffCB, "RIGHT", 86, 0)
+plyBuffSideBtn:SetPoint("LEFT", plyBuffCB, "RIGHT", 72, 0)
 plyBuffSideBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 plyBuffSideBtn:SetScript("OnClick", function(self, mouseBtn)
     SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
@@ -432,6 +432,28 @@ plyBuffSideBtn:SetScript("OnClick", function(self, mouseBtn)
         nextIdx = (curIdx < 4) and (curIdx + 1) or 1
     end
     SilveryxdUIDB.playerBuffs.side = AURA_SIDES[nextIdx]
+    if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local plyXPCB = CreateFrame("CheckButton", "SilveryxdUIPlyXPCB", cfgFrame, "UICheckButtonTemplate")
+plyXPCB:SetWidth(20); plyXPCB:SetHeight(20); plyXPCB:SetPoint("LEFT", plyBuffSideBtn, "RIGHT", 10, 0)
+local plyXPTxt = getglobal(plyXPCB:GetName() .. "Text")
+plyXPTxt:SetFontObject("GameFontHighlightSmall"); plyXPTxt:SetText("Player XP")
+plyXPCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.playerXP = SilveryxdUIDB.playerXP or { enabled = true, side = "BOTTOM" }
+    SilveryxdUIDB.playerXP.enabled = self:GetChecked() and true or false
+    if SilveryxdUI.LayoutPlayerXPBar then SilveryxdUI:LayoutPlayerXPBar() end
+    if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
+end)
+
+local plyXPSideBtn = SilveryxdUI:CreateButton(cfgFrame, 76, 20, "Pos: Bot")
+plyXPSideBtn:SetPoint("LEFT", plyXPCB, "RIGHT", 62, 0)
+plyXPSideBtn:SetScript("OnClick", function()
+    SilveryxdUIDB.playerXP = SilveryxdUIDB.playerXP or { enabled = true, side = "BOTTOM" }
+    local cur = SilveryxdUIDB.playerXP.side or "BOTTOM"
+    SilveryxdUIDB.playerXP.side = (cur == "BOTTOM") and "TOP" or "BOTTOM"
+    if SilveryxdUI.LayoutPlayerXPBar then SilveryxdUI:LayoutPlayerXPBar() end
     if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
     SilveryxdUI:UpdateConfigWindow()
 end)
@@ -748,6 +770,10 @@ function SilveryxdUI:UpdateConfigWindow()
     plyBuffCB:SetChecked(SilveryxdUIDB.playerBuffs.enabled ~= false)
     plyBuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerBuffs.side or "TOP"] or "Pos: Top")
 
+    SilveryxdUIDB.playerXP = SilveryxdUIDB.playerXP or { enabled = true, side = "BOTTOM" }
+    plyXPCB:SetChecked(SilveryxdUIDB.playerXP.enabled ~= false)
+    plyXPSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerXP.side or "BOTTOM"] or "Pos: Bot")
+
     SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
     gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
     gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
@@ -871,6 +897,7 @@ initFrame:SetScript("OnEvent", function(self, ev, addonName)
         SilveryxdUI:UpdateAlignmentGrid()
         SilveryxdUI:RefreshMinimapButton()
         if SilveryxdUI.LayoutTargetDebuffs then SilveryxdUI:LayoutTargetDebuffs() end
+        if SilveryxdUI.LayoutPlayerXPBar then SilveryxdUI:LayoutPlayerXPBar() end
         if SilveryxdUI.LayoutPlayerBuffs then SilveryxdUI:LayoutPlayerBuffs() end
         if SilveryxdUI.ApplyDefaultHUDVisibility then SilveryxdUI:ApplyDefaultHUDVisibility() end
         if SilveryxdUI.RefreshButtonTheme then SilveryxdUI:RefreshButtonTheme() end
@@ -906,13 +933,6 @@ SlashCmdList["SILVERYXDUI"] = function(msg)
         end
     end
 end
-
-
-
-
-
-
-
 
 
 

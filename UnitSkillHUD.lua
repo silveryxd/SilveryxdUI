@@ -184,6 +184,7 @@ local function CreateUnitHUD(id, title, isTarget, defaultPos)
         p.grip:SetFrameLevel(p:GetFrameLevel() + 12)
     end
 
+    p.portBox = portBox
     p.barBox = barBox
     p.portTex = portTex
     p.hpBar = hpBar
@@ -237,6 +238,49 @@ local playerHUD = CreateUnitHUD("playerhud", "Player Frame (HUD)", false, {
     shown = true, scale = 1.0, snapTo = nil, snapSide = "BOTTOM", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 54, y = 26
 })
 
+local XP_BAR_H = 12
+local xpBox = CreateBorderedBox(playerHUD, nil, XP_BAR_H)
+xpBox:SetFrameLevel(playerHUD:GetFrameLevel() + 5)
+
+local xpBar = CreateFrame("StatusBar", nil, xpBox)
+xpBar:SetPoint("TOPLEFT", xpBox, "TOPLEFT", 1, -1)
+xpBar:SetPoint("BOTTOMRIGHT", xpBox, "BOTTOMRIGHT", -1, 1)
+xpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+xpBar:SetStatusBarColor(0.58, 0.24, 0.92)
+xpBar:SetMinMaxValues(0, 100)
+xpBar:SetValue(0)
+
+local xpTxtLayer = CreateFrame("Frame", nil, xpBox)
+xpTxtLayer:SetAllPoints(xpBar)
+xpTxtLayer:SetFrameLevel(xpBar:GetFrameLevel() + 2)
+
+local xpTxt = xpTxtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+xpTxt:SetPoint("CENTER", xpTxtLayer, "CENTER", 0, 0)
+xpTxt:SetShadowOffset(1, -1)
+xpTxt:SetText("Lvl 1 • 0 / 100 (0%)")
+
+local lastPlayerXPSide = nil
+function SilveryxdUI:LayoutPlayerXPBar()
+    local xpCfg = (SilveryxdUIDB and SilveryxdUIDB.playerXP) or { enabled = true, side = "BOTTOM" }
+    local side = xpCfg.side or "BOTTOM"
+    if xpCfg.enabled == false then
+        xpBox:Hide()
+        lastPlayerXPSide = "OFF"
+        return
+    end
+    xpBox:Show()
+    if lastPlayerXPSide == side then return end
+    lastPlayerXPSide = side
+    xpBox:ClearAllPoints()
+    if side == "TOP" then
+        xpBox:SetPoint("BOTTOMLEFT", playerHUD.portBox, "TOPLEFT", 0, -1)
+        xpBox:SetPoint("BOTTOMRIGHT", playerHUD.barBox, "TOPRIGHT", 0, -1)
+    else
+        xpBox:SetPoint("TOPLEFT", playerHUD.portBox, "BOTTOMLEFT", 0, 1)
+        xpBox:SetPoint("TOPRIGHT", playerHUD.barBox, "BOTTOMRIGHT", 0, 1)
+    end
+end
+
 local skillHUD = SilveryxdUI:CreatePanel("skillbarhud", "Skill Bar (HUD)", 218, 32, {
     shown = true, scale = 1.0, snapTo = "playerhud", snapSide = "RIGHT", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 254, y = 26
 })
@@ -284,17 +328,25 @@ for i = 1, MAX_PLY_BUFFS do
     plyBuffs[i] = pb
 end
 
-local lastPlayerBuffSide = nil
+local lastPlayerBuffKey = nil
 function SilveryxdUI:LayoutPlayerBuffs()
     local side = (SilveryxdUIDB and SilveryxdUIDB.playerBuffs and SilveryxdUIDB.playerBuffs.side) or "TOP"
-    if lastPlayerBuffSide == side then return end
-    lastPlayerBuffSide = side
+    local xpCfg = (SilveryxdUIDB and SilveryxdUIDB.playerXP) or { enabled = true, side = "BOTTOM" }
+    local xpOn = (xpCfg.enabled ~= false)
+    local xpSide = xpCfg.side or "BOTTOM"
+    local key = side .. ":" .. (xpOn and xpSide or "NONE")
+    if lastPlayerBuffKey == key then return end
+    lastPlayerBuffKey = key
+
+    local topOffset = (xpOn and xpSide == "TOP") and (XP_BAR_H + 2) or 3
+    local botOffset = (xpOn and xpSide == "BOTTOM") and -(XP_BAR_H + 2) or -3
+
     for i = 1, MAX_PLY_BUFFS do
         local pb = plyBuffs[i]
         pb:ClearAllPoints()
         pb.timer:ClearAllPoints()
         if side == "BOTTOM" then
-            pb:SetPoint("TOPLEFT", playerHUD.barBox, "BOTTOMLEFT", (i - 1) * 21, -3)
+            pb:SetPoint("TOPLEFT", playerHUD.barBox, "BOTTOMLEFT", (i - 1) * 21, botOffset)
             pb.timer:SetPoint("TOP", pb, "BOTTOM", 0, -1)
         elseif side == "LEFT" then
             pb:SetPoint("RIGHT", playerHUD, "LEFT", -3 - (i - 1) * 21, 0)
@@ -303,7 +355,7 @@ function SilveryxdUI:LayoutPlayerBuffs()
             pb:SetPoint("LEFT", playerHUD, "RIGHT", 3 + (i - 1) * 21, 0)
             pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
         else
-            pb:SetPoint("BOTTOMLEFT", playerHUD.barBox, "TOPLEFT", (i - 1) * 21, 3)
+            pb:SetPoint("BOTTOMLEFT", playerHUD.barBox, "TOPLEFT", (i - 1) * 21, topOffset)
             pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
         end
     end
@@ -695,6 +747,22 @@ local function UpdateTargetDebuffs(exists, unlocked, now)
     end
 end
 
+local function UpdatePlayerXPBar()
+    SilveryxdUI:LayoutPlayerXPBar()
+    if not xpBox:IsShown() then return end
+
+    local xp = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.xp)) or UnitXP("player") or 0
+    local maxXp = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.xpn)) or UnitXPMax("player") or 100
+    local lvl = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.lvl)) or UnitLevel("player") or 1
+    if maxXp <= 0 then maxXp = 100 end
+    if xp < 0 then xp = 0 end
+    local pct = math.min(100, math.floor(((xp / maxXp) * 100) + 0.5))
+
+    xpBar:SetMinMaxValues(0, maxXp)
+    xpBar:SetValue(math.min(xp, maxXp))
+    xpTxt:SetText(string.format("Lvl %d  •  %d / %d (%d%%)", lvl, xp, maxXp, pct))
+end
+
 local function UpdateUnitFrame(hud, now)
     local isTarget = (hud == targetHUD)
     local id = isTarget and "targethud" or "playerhud"
@@ -702,6 +770,7 @@ local function UpdateUnitFrame(hud, now)
     if cfg and cfg.shown == false then
         hud:Hide()
         if not isTarget then
+            xpBox:Hide()
             for i = 1, MAX_PLY_BUFFS do plyBuffs[i]:Hide() end
         end
         return
@@ -718,6 +787,7 @@ local function UpdateUnitFrame(hud, now)
         if isTarget then
             UpdateTargetDebuffs(false, false, now)
         else
+            xpBox:Hide()
             for i = 1, MAX_PLY_BUFFS do plyBuffs[i]:Hide() end
         end
         return
@@ -757,6 +827,7 @@ local function UpdateUnitFrame(hud, now)
             else
                 hud.shieldWrap:Hide()
             end
+            UpdatePlayerXPBar()
             UpdatePlayerBuffs(unlocked, now)
         else
             hud.hpTxt:SetText(string.format("%d | %d%%", hp, pct))
@@ -773,6 +844,7 @@ local function UpdateUnitFrame(hud, now)
         if not isTarget then
             hud.shieldTxt:SetText("")
             hud.shieldWrap:Hide()
+            UpdatePlayerXPBar()
             UpdatePlayerBuffs(unlocked, now)
         else
             UpdateTargetDebuffs(false, unlocked, now)
