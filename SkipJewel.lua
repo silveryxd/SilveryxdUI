@@ -18,6 +18,7 @@ offRunTxt:SetFontObject("GameFontHighlightSmall")
 offRunTxt:SetText("Off Each Run")
 
 local isApplying = false
+local userToggledThisZone = false
 
 local function IsOffEachRunEnabled()
     if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun ~= nil then
@@ -41,6 +42,17 @@ local function IsSkipJewelEnabled()
     return false
 end
 
+local function SyncOptionCheckbox(cb, val)
+    if not cb then return end
+    local v = val and true or false
+    if cb.SetChecked then
+        cb:SetChecked(v)
+    end
+    cb.value = v and "1" or "0"
+    cb.oldValue = cb.value
+    cb.currValue = cb.value
+end
+
 local function SetSkipJewelEnabled(enable)
     if isApplying then return end
     isApplying = true
@@ -50,16 +62,48 @@ local function SetSkipJewelEnabled(enable)
     end
     local cb = getglobal("AZSOption_autoSkipJewels")
     if cb then
-        if cb.SetChecked then
-            cb:SetChecked(val)
+        local cur = cb.GetChecked and (cb:GetChecked() and true or false) or (not val)
+        if cur ~= val then
+            if cb.Click then
+                cb:Click()
+            else
+                local oc = cb:GetScript("OnClick")
+                if oc then
+                    cb:SetChecked(val)
+                    oc(cb, "LeftButton")
+                end
+            end
         end
-        local origOnClick = cb:GetScript("OnClick")
-        if origOnClick then
-            origOnClick(cb)
-        end
+        SyncOptionCheckbox(cb, val)
     end
     if type(AZS_SendCommand) == "function" then
         AZS_SendCommand("autoskipjewels", val and "on" or "off")
+    end
+    isApplying = false
+end
+
+local function SetOffEachRunEnabled(enable)
+    if isApplying then return end
+    isApplying = true
+    local val = enable and true or false
+    if SilveryxdUIDB then
+        SilveryxdUIDB.skipJewelOffEachRun = val
+    end
+    local offCb = getglobal("AZSOption_autoSkipJewelsOffEachRun")
+    if offCb then
+        local cur = offCb.GetChecked and (offCb:GetChecked() and true or false) or (not val)
+        if cur ~= val then
+            if offCb.Click then
+                offCb:Click()
+            else
+                local oc = offCb:GetScript("OnClick")
+                if oc then
+                    offCb:SetChecked(val)
+                    oc(offCb, "LeftButton")
+                end
+            end
+        end
+        SyncOptionCheckbox(offCb, val)
     end
     isApplying = false
 end
@@ -75,15 +119,7 @@ end
 
 offRunCB:SetScript("OnClick", function(self)
     local val = self:GetChecked() and true or false
-    if SilveryxdUIDB then
-        SilveryxdUIDB.skipJewelOffEachRun = val
-    end
-    local offCb = getglobal("AZSOption_autoSkipJewelsOffEachRun")
-    if offCb then
-        if offCb.SetChecked then offCb:SetChecked(val) end
-        local oc = offCb:GetScript("OnClick")
-        if oc then oc(offCb) end
-    end
+    SetOffEachRunEnabled(val)
     UpdateButtonVisuals()
 end)
 
@@ -98,6 +134,7 @@ btn:SetScript("OnDragStop", function()
 end)
 
 btn:SetScript("OnClick", function()
+    userToggledThisZone = true
     local nextState = not IsSkipJewelEnabled()
     SetSkipJewelEnabled(nextState)
     UpdateButtonVisuals()
@@ -113,56 +150,87 @@ btn:HookScript("OnEnter", function(self)
 end)
 btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-local hookedHooks = false
+local hookedCb, hookedOffCb, hookedCmd = false, false, false
 local function AttachAZSHooks()
-    if hookedHooks then return end
-    local cb = getglobal("AZSOption_autoSkipJewels")
-    if cb and cb.HookScript then
-        cb:HookScript("OnClick", function(self)
-            if isApplying then return end
-            local checked = self:GetChecked() and true or false
-            if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
-            UpdateButtonVisuals()
-        end)
-        if type(hooksecurefunc) == "function" then
-            hooksecurefunc(cb, "SetChecked", function(self, checked)
+    if not hookedCb then
+        local cb = getglobal("AZSOption_autoSkipJewels")
+        if cb and cb.HookScript then
+            isApplying = true
+            SyncOptionCheckbox(cb, IsSkipJewelEnabled())
+            isApplying = false
+            cb:HookScript("OnClick", function(self)
                 if isApplying then return end
-                local want = (SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil) and (SilveryxdUIDB.skipJewel and true or false) or false
-                local got = checked and true or false
-                if got ~= want then
-                    isApplying = true
-                    self:SetChecked(want)
-                    isApplying = false
-                end
+                userToggledThisZone = true
+                local checked = self:GetChecked() and true or false
+                if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
+                SyncOptionCheckbox(self, checked)
                 UpdateButtonVisuals()
             end)
-        end
-        hookedHooks = true
-    end
-    local offCb = getglobal("AZSOption_autoSkipJewelsOffEachRun")
-    if offCb and offCb.HookScript then
-        offCb:HookScript("OnClick", function(self)
-            local checked = self:GetChecked() and true or false
-            if SilveryxdUIDB then SilveryxdUIDB.skipJewelOffEachRun = checked end
-            UpdateButtonVisuals()
-        end)
-        offCb:HookScript("OnShow", function(self)
-            if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun ~= nil then
-                self:SetChecked(SilveryxdUIDB.skipJewelOffEachRun)
+            if type(hooksecurefunc) == "function" then
+                hooksecurefunc(cb, "SetChecked", function(self, checked)
+                    if isApplying then return end
+                    local want = IsSkipJewelEnabled()
+                    local got = checked and true or false
+                    if got ~= want then
+                        isApplying = true
+                        SyncOptionCheckbox(self, want)
+                        isApplying = false
+                    else
+                        SyncOptionCheckbox(self, want)
+                    end
+                    UpdateButtonVisuals()
+                end)
             end
-            UpdateButtonVisuals()
-        end)
+            hookedCb = true
+        end
     end
-    if type(hooksecurefunc) == "function" and type(AZS_SendCommand) == "function" then
+    if not hookedOffCb then
+        local offCb = getglobal("AZSOption_autoSkipJewelsOffEachRun")
+        if offCb and offCb.HookScript then
+            isApplying = true
+            SyncOptionCheckbox(offCb, IsOffEachRunEnabled())
+            isApplying = false
+            offCb:HookScript("OnClick", function(self)
+                if isApplying then return end
+                local checked = self:GetChecked() and true or false
+                if SilveryxdUIDB then SilveryxdUIDB.skipJewelOffEachRun = checked end
+                SyncOptionCheckbox(self, checked)
+                UpdateButtonVisuals()
+            end)
+            offCb:HookScript("OnShow", function(self)
+                if isApplying then return end
+                SetOffEachRunEnabled(IsOffEachRunEnabled())
+                UpdateButtonVisuals()
+            end)
+            if type(hooksecurefunc) == "function" then
+                hooksecurefunc(offCb, "SetChecked", function(self, checked)
+                    if isApplying then return end
+                    local want = IsOffEachRunEnabled()
+                    local got = checked and true or false
+                    if got ~= want then
+                        isApplying = true
+                        SyncOptionCheckbox(self, want)
+                        isApplying = false
+                    else
+                        SyncOptionCheckbox(self, want)
+                    end
+                    UpdateButtonVisuals()
+                end)
+            end
+            hookedOffCb = true
+        end
+    end
+    if not hookedCmd and type(hooksecurefunc) == "function" and type(AZS_SendCommand) == "function" then
+        hookedCmd = true
         hooksecurefunc("AZS_SendCommand", function(cmd, arg)
             if isApplying then return end
             if cmd == "autoskipjewels" then
-                local checked = (arg == "on" or arg == true or arg == 1)
+                local checked = (arg == "on" or arg == true or arg == 1 or arg == "1")
                 if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
                 local opt = getglobal("AZSOption_autoSkipJewels")
-                if opt and opt.SetChecked then
+                if opt then
                     isApplying = true
-                    opt:SetChecked(checked)
+                    SyncOptionCheckbox(opt, checked)
                     isApplying = false
                 end
                 UpdateButtonVisuals()
@@ -171,12 +239,14 @@ local function AttachAZSHooks()
     end
 end
 
-local wasInRun = false
+local lastSeenRunT = 0
 local startupSynced = false
+local lateSynced = false
 local worldWait = 0
 local elapsedSince = 0
 
-f:SetScript("OnUpdate", function(self, elapsed)
+local watcher = CreateFrame("Frame")
+watcher:SetScript("OnUpdate", function(self, elapsed)
     local dt = elapsed or 0.05
     elapsedSince = elapsedSince + dt
     if elapsedSince < 0.50 then return end
@@ -193,33 +263,53 @@ f:SetScript("OnUpdate", function(self, elapsed)
         if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun == nil then
             SilveryxdUIDB.skipJewelOffEachRun = true
         end
-        if IsOffEachRunEnabled() then
-            SetSkipJewelEnabled(false)
-        elseif SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
-            SetSkipJewelEnabled(SilveryxdUIDB.skipJewel)
+        SetOffEachRunEnabled(IsOffEachRunEnabled())
+        if not userToggledThisZone then
+            if IsOffEachRunEnabled() then
+                SetSkipJewelEnabled(false)
+            elseif SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
+                SetSkipJewelEnabled(SilveryxdUIDB.skipJewel)
+            end
         end
         UpdateButtonVisuals()
     end
 
-    if curRunT > 5.0 and runPhase == "playing" then
-        wasInRun = true
-    elseif wasInRun and (curRunT <= 2.0 or runPhase ~= "playing") then
-        wasInRun = false
+    if not lateSynced and worldWait >= 4.5 then
+        lateSynced = true
+        SetOffEachRunEnabled(IsOffEachRunEnabled())
+        if not userToggledThisZone and IsOffEachRunEnabled() then
+            SetSkipJewelEnabled(false)
+        end
+        UpdateButtonVisuals()
+    end
+
+    if lastSeenRunT > 5.0 and curRunT < lastSeenRunT - 2.0 then
+        userToggledThisZone = false
         if IsOffEachRunEnabled() then
             SetSkipJewelEnabled(false)
             UpdateButtonVisuals()
         end
     end
+    if curRunT > 0 and runPhase ~= "paused" then
+        lastSeenRunT = curRunT
+    end
 end)
 
-f:RegisterEvent("ADDON_LOADED")
-f:RegisterEvent("PLAYER_ENTERING_WORLD")
-f:SetScript("OnEvent", function(self, ev, name)
+watcher:RegisterEvent("ADDON_LOADED")
+watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+watcher:SetScript("OnEvent", function(self, ev, name)
     if ev == "ADDON_LOADED" and name ~= "SilveryxdUI" then return end
     startupSynced = false
-    wasInRun = false
+    lateSynced = false
+    lastSeenRunT = 0
+    userToggledThisZone = false
     worldWait = 0
+    if ev == "PLAYER_ENTERING_WORLD" and IsOffEachRunEnabled() then
+        if SilveryxdUIDB then SilveryxdUIDB.skipJewel = false end
+        SetSkipJewelEnabled(false)
+    end
     AttachAZSHooks()
     UpdateButtonVisuals()
 end)
+
 

@@ -9,7 +9,12 @@ btn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
 btn:RegisterForDrag("LeftButton")
 btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
+local isApplying = false
+
 local function IsStoreLevelsEnabled()
+    if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
+        return SilveryxdUIDB.storeLevels and true or false
+    end
     if type(AZS_IsStoringLevels) == "function" then
         return AZS_IsStoringLevels() and true or false
     end
@@ -20,21 +25,38 @@ local function IsStoreLevelsEnabled()
     return false
 end
 
+local function SyncStoreCheckbox(cb, val)
+    if not cb then return end
+    local v = val and true or false
+    if cb.SetChecked then
+        cb:SetChecked(v)
+    end
+    cb.value = v and "1" or "0"
+    cb.oldValue = cb.value
+    cb.currValue = cb.value
+end
+
 local function SetStoreLevelsEnabled(enable)
+    if isApplying then return end
+    isApplying = true
     local val = enable and true or false
     if SilveryxdUIDB then
         SilveryxdUIDB.storeLevels = val
     end
+    local cb = getglobal("AZSOption_storeLevels")
+    if cb then
+        SyncStoreCheckbox(cb, val)
+        if type(cb.setFunc) == "function" then
+            cb.setFunc(cb.value)
+        end
+    end
     if type(AZS_SetStoringLevels) == "function" then
         AZS_SetStoringLevels(val)
-    end
-    local cb = getglobal("AZSOption_storeLevels")
-    if cb and cb.SetChecked then
-        cb:SetChecked(val)
     end
     if type(AZS_ApplyStoreLevels) == "function" then
         AZS_ApplyStoreLevels()
     end
+    isApplying = false
 end
 
 local function UpdateButtonVisuals()
@@ -87,49 +109,75 @@ btn:HookScript("OnEnter", function(self)
 end)
 btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-local hookedHooks = false
+local hookedCb, hookedSetFunc, hookedApplyFunc = false, false, false
 local function AttachAZSHooks()
-    if hookedHooks then return end
-    local cb = getglobal("AZSOption_storeLevels")
-    if cb and cb.HookScript then
-        cb:HookScript("OnClick", function(self)
-            local checked = self:GetChecked() and true or false
-            if type(AZS_SetStoringLevels) == "function" then
-                AZS_SetStoringLevels(checked)
-            end
-            if SilveryxdUIDB then SilveryxdUIDB.storeLevels = checked end
-            UpdateButtonVisuals()
-        end)
-        cb:HookScript("OnShow", function(self)
-            if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
-                self:SetChecked(SilveryxdUIDB.storeLevels)
-            end
-            UpdateButtonVisuals()
-        end)
-        local panel = cb:GetParent()
-        if panel and panel.HookScript then
-            panel:HookScript("OnHide", function()
-                if SilveryxdUIDB and SilveryxdUIDB.storeLevels ~= nil then
-                    SetStoreLevelsEnabled(SilveryxdUIDB.storeLevels)
+    if not hookedCb then
+        local cb = getglobal("AZSOption_storeLevels")
+        if cb and cb.HookScript then
+            isApplying = true
+            SyncStoreCheckbox(cb, IsStoreLevelsEnabled())
+            isApplying = false
+            cb:HookScript("OnClick", function(self)
+                if isApplying then return end
+                local checked = self:GetChecked() and true or false
+                if SilveryxdUIDB then SilveryxdUIDB.storeLevels = checked end
+                SyncStoreCheckbox(self, checked)
+                if type(AZS_SetStoringLevels) == "function" then
+                    isApplying = true
+                    AZS_SetStoringLevels(checked)
+                    isApplying = false
                 end
                 UpdateButtonVisuals()
             end)
+            cb:HookScript("OnShow", function(self)
+                isApplying = true
+                SyncStoreCheckbox(self, IsStoreLevelsEnabled())
+                isApplying = false
+                UpdateButtonVisuals()
+            end)
+            if type(hooksecurefunc) == "function" then
+                hooksecurefunc(cb, "SetChecked", function(self, checked)
+                    if isApplying then return end
+                    local want = IsStoreLevelsEnabled()
+                    local got = checked and true or false
+                    if got ~= want then
+                        isApplying = true
+                        SyncStoreCheckbox(self, want)
+                        isApplying = false
+                    else
+                        SyncStoreCheckbox(self, want)
+                    end
+                    UpdateButtonVisuals()
+                end)
+            end
+            hookedCb = true
         end
-        hookedHooks = true
     end
-    if type(hooksecurefunc) == "function" then
-        if type(AZS_SetStoringLevels) == "function" then
-            hooksecurefunc("AZS_SetStoringLevels", UpdateButtonVisuals)
-        end
-        if type(AZS_ApplyStoreLevels) == "function" then
-            hooksecurefunc("AZS_ApplyStoreLevels", UpdateButtonVisuals)
-        end
+    if not hookedSetFunc and type(hooksecurefunc) == "function" and type(AZS_SetStoringLevels) == "function" then
+        hookedSetFunc = true
+        hooksecurefunc("AZS_SetStoringLevels", function(val)
+            if isApplying then return end
+            local v = val and true or false
+            if SilveryxdUIDB then SilveryxdUIDB.storeLevels = v end
+            local cb = getglobal("AZSOption_storeLevels")
+            if cb then
+                isApplying = true
+                SyncStoreCheckbox(cb, v)
+                isApplying = false
+            end
+            UpdateButtonVisuals()
+        end)
+    end
+    if not hookedApplyFunc and type(hooksecurefunc) == "function" and type(AZS_ApplyStoreLevels) == "function" then
+        hookedApplyFunc = true
+        hooksecurefunc("AZS_ApplyStoreLevels", UpdateButtonVisuals)
     end
 end
 
 local function SyncAtStartup()
     local waited = 0
-    f:SetScript("OnUpdate", function(self, elapsed)
+    local watcher = CreateFrame("Frame")
+    watcher:SetScript("OnUpdate", function(self, elapsed)
         waited = waited + (elapsed or 0.05)
         AttachAZSHooks()
         if waited >= 1.5 then
@@ -147,3 +195,4 @@ f:SetScript("OnEvent", function()
     UpdateButtonVisuals()
     SyncAtStartup()
 end)
+
