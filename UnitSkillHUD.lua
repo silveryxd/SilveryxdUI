@@ -449,13 +449,18 @@ for i = 1, NUM_SLOTS do
     topRow:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 0, 1)
     topRow:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", 0, 1)
 
-    local rankTxt = topRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    rankTxt:SetPoint("BOTTOM", topRow, "BOTTOM", -6, 0)
-    rankTxt:SetShadowOffset(1, -1)
-
     local durTxt = topRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     durTxt:SetPoint("BOTTOM", topRow, "BOTTOM", 0, 0)
     durTxt:SetShadowOffset(1, -1)
+
+    local botRow = CreateFrame("Frame", nil, box)
+    botRow:SetHeight(14)
+    botRow:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -1)
+    botRow:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -1)
+
+    local rankTxt = botRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    rankTxt:SetPoint("TOP", botRow, "TOP", 0, 0)
+    rankTxt:SetShadowOffset(1, -1)
 
     box:SetScript("OnEnter", function(self)
         if SilveryxdUIDB and not SilveryxdUIDB.locked then return end
@@ -1163,7 +1168,7 @@ local function UpdateSkillSlots(now)
         skillHUD:Show()
     end
 
-    local buffByName, buffByTex, buffList = BuildActivePlayerBuffMap(now)
+    local buffByName, _, buffList = BuildActivePlayerBuffMap(now)
 
     for i = 1, 6 do
         local s = slots[i]
@@ -1224,9 +1229,6 @@ local function UpdateSkillSlots(now)
             end
 
             local activeRem = sName and buffByName[string.lower(sName)] or nil
-            if not activeRem and tex then
-                activeRem = buffByTex[string.lower(tex)]
-            end
 
             if activeRem and activeRem > 0.05 then
                 if activeRem >= 10 then
@@ -1234,20 +1236,8 @@ local function UpdateSkillSlots(now)
                 else
                     s.durTxt:SetText(string.format("%.1fs", activeRem))
                 end
-                s.durTxt:ClearAllPoints()
-                if showRank then
-                    s.rankTxt:ClearAllPoints()
-                    s.rankTxt:SetPoint("BOTTOM", s.box, "TOP", -7, 1)
-                    s.durTxt:SetPoint("LEFT", s.rankTxt, "RIGHT", 2, 0)
-                else
-                    s.durTxt:SetPoint("BOTTOM", s.box, "TOP", 0, 1)
-                end
             else
                 s.durTxt:SetText("")
-                if showRank then
-                    s.rankTxt:ClearAllPoints()
-                    s.rankTxt:SetPoint("BOTTOM", s.box, "TOP", 0, 1)
-                end
             end
         else
             s.lastRawCD = 0
