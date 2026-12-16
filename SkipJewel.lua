@@ -15,10 +15,11 @@ offRunCB:SetHeight(18)
 offRunCB:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
 local offRunTxt = getglobal(offRunCB:GetName() .. "Text")
 offRunTxt:SetFontObject("GameFontHighlightSmall")
-offRunTxt:SetText("Off Each Run")
+offRunTxt:SetText("Off on new run")
 
 local isApplying = false
 local userToggledThisZone = false
+local pulseStage = 0
 
 local function IsOffEachRunEnabled()
     if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun ~= nil then
@@ -53,33 +54,42 @@ local function SyncOptionCheckbox(cb, val)
     cb.currValue = cb.value
 end
 
-local function SetSkipJewelEnabled(enable)
+local function ClickOptionBox(cb)
+    if not cb then return end
+    if cb.Click then
+        cb:Click()
+    else
+        local oc = cb:GetScript("OnClick")
+        if oc then
+            cb:SetChecked(not cb:GetChecked())
+            oc(cb, "LeftButton")
+        end
+    end
+end
+
+local function SendServerSkipState(val, keepDBFalse)
     if isApplying then return end
     isApplying = true
-    local val = enable and true or false
-    if SilveryxdUIDB then
-        SilveryxdUIDB.skipJewel = val
+    local v = val and true or false
+    if SilveryxdUIDB and not keepDBFalse then
+        SilveryxdUIDB.skipJewel = v
     end
     local cb = getglobal("AZSOption_autoSkipJewels")
     if cb then
-        local cur = cb.GetChecked and (cb:GetChecked() and true or false) or (not val)
-        if cur ~= val then
-            if cb.Click then
-                cb:Click()
-            else
-                local oc = cb:GetScript("OnClick")
-                if oc then
-                    cb:SetChecked(val)
-                    oc(cb, "LeftButton")
-                end
-            end
+        local cur = cb.GetChecked and (cb:GetChecked() and true or false) or (not v)
+        if cur ~= v then
+            ClickOptionBox(cb)
         end
-        SyncOptionCheckbox(cb, val)
+        SyncOptionCheckbox(cb, keepDBFalse and false or v)
     end
     if type(AZS_SendCommand) == "function" then
-        AZS_SendCommand("autoskipjewels", val and "on" or "off")
+        AZS_SendCommand("autoskipjewels", v and "on" or "off")
     end
     isApplying = false
+end
+
+local function SetSkipJewelEnabled(enable)
+    SendServerSkipState(enable, false)
 end
 
 local function SetOffEachRunEnabled(enable)
@@ -93,15 +103,7 @@ local function SetOffEachRunEnabled(enable)
     if offCb then
         local cur = offCb.GetChecked and (offCb:GetChecked() and true or false) or (not val)
         if cur ~= val then
-            if offCb.Click then
-                offCb:Click()
-            else
-                local oc = offCb:GetScript("OnClick")
-                if oc then
-                    offCb:SetChecked(val)
-                    oc(offCb, "LeftButton")
-                end
-            end
+            ClickOptionBox(offCb)
         end
         SyncOptionCheckbox(offCb, val)
     end
@@ -135,6 +137,7 @@ end)
 
 btn:SetScript("OnClick", function()
     userToggledThisZone = true
+    pulseStage = 0
     local nextState = not IsSkipJewelEnabled()
     SetSkipJewelEnabled(nextState)
     UpdateButtonVisuals()
@@ -161,6 +164,7 @@ local function AttachAZSHooks()
             cb:HookScript("OnClick", function(self)
                 if isApplying then return end
                 userToggledThisZone = true
+                pulseStage = 0
                 local checked = self:GetChecked() and true or false
                 if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
                 SyncOptionCheckbox(self, checked)
@@ -240,8 +244,6 @@ local function AttachAZSHooks()
 end
 
 local lastSeenRunT = 0
-local startupSynced = false
-local lateSynced = false
 local worldWait = 0
 local elapsedSince = 0
 
@@ -258,35 +260,25 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
     local curRunT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
     local runPhase = (type(AZS_RUN) == "table" and tostring(AZS_RUN.ph or "")) or ""
 
-    if not startupSynced and worldWait >= 2.0 then
-        startupSynced = true
-        if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun == nil then
-            SilveryxdUIDB.skipJewelOffEachRun = true
-        end
-        SetOffEachRunEnabled(IsOffEachRunEnabled())
-        if not userToggledThisZone then
-            if IsOffEachRunEnabled() then
-                SetSkipJewelEnabled(false)
-            elseif SilveryxdUIDB and SilveryxdUIDB.skipJewel ~= nil then
-                SetSkipJewelEnabled(SilveryxdUIDB.skipJewel)
-            end
-        end
-        UpdateButtonVisuals()
-    end
-
-    if not lateSynced and worldWait >= 4.5 then
-        lateSynced = true
-        SetOffEachRunEnabled(IsOffEachRunEnabled())
-        if not userToggledThisZone and IsOffEachRunEnabled() then
+    if not userToggledThisZone then
+        if pulseStage == 1 and worldWait >= 1.5 then
+            pulseStage = 2
+            SetOffEachRunEnabled(IsOffEachRunEnabled())
+            SendServerSkipState(true, true)
+            UpdateButtonVisuals()
+        elseif pulseStage == 2 and worldWait >= 2.2 then
+            pulseStage = 0
             SetSkipJewelEnabled(false)
+            UpdateButtonVisuals()
         end
-        UpdateButtonVisuals()
     end
 
     if lastSeenRunT > 5.0 and curRunT < lastSeenRunT - 2.0 then
         userToggledThisZone = false
         if IsOffEachRunEnabled() then
-            SetSkipJewelEnabled(false)
+            if SilveryxdUIDB then SilveryxdUIDB.skipJewel = false end
+            pulseStage = 1
+            worldWait = 1.0
             UpdateButtonVisuals()
         end
     end
@@ -299,17 +291,26 @@ watcher:RegisterEvent("ADDON_LOADED")
 watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
 watcher:SetScript("OnEvent", function(self, ev, name)
     if ev == "ADDON_LOADED" and name ~= "SilveryxdUI" then return end
-    startupSynced = false
-    lateSynced = false
+    if SilveryxdUIDB and SilveryxdUIDB.skipJewelOffEachRun == nil then
+        SilveryxdUIDB.skipJewelOffEachRun = true
+    end
     lastSeenRunT = 0
     userToggledThisZone = false
     worldWait = 0
-    if ev == "PLAYER_ENTERING_WORLD" and IsOffEachRunEnabled() then
-        if SilveryxdUIDB then SilveryxdUIDB.skipJewel = false end
-        SetSkipJewelEnabled(false)
+    if ev == "PLAYER_ENTERING_WORLD" then
+        if IsOffEachRunEnabled() or (SilveryxdUIDB and SilveryxdUIDB.skipJewel == false) then
+            if SilveryxdUIDB then SilveryxdUIDB.skipJewel = false end
+            pulseStage = 1
+        elseif SilveryxdUIDB and SilveryxdUIDB.skipJewel == true then
+            pulseStage = 0
+            SetSkipJewelEnabled(true)
+        end
     end
     AttachAZSHooks()
     UpdateButtonVisuals()
 end)
+
+
+
 
 

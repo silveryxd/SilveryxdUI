@@ -60,16 +60,10 @@ local function SetStoreLevelsEnabled(enable)
 end
 
 local function UpdateButtonVisuals()
-    local enabled = IsStoreLevelsEnabled()
-    local stored = 0
-    if type(AZS_GetStoredLevels) == "function" then
-        stored = tonumber(AZS_GetStoredLevels()) or 0
-    end
-    local countTag = (stored > 0) and string.format(" |cffffd100(%d)|r", stored) or ""
-    if enabled then
-        btn:SetText("|cff00ff00Store Lvls: ON|r" .. countTag)
+    if IsStoreLevelsEnabled() then
+        btn:SetText("|cff00ff00Store Lvls: ON|r")
     else
-        btn:SetText("|cffff4444Store Lvls: OFF|r" .. countTag)
+        btn:SetText("|cffff4444Store Lvls: OFF|r")
     end
 end
 
