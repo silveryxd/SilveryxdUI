@@ -740,7 +740,11 @@ local function EnsureCardFrameHooks()
     end
 end
 
-runner:SetScript("OnUpdate", function()
+local runnerElapsed = 0
+runner:SetScript("OnUpdate", function(self, elapsed)
+    runnerElapsed = runnerElapsed + (elapsed or 0.05)
+    if runnerElapsed < 0.12 then return end
+    runnerElapsed = 0
     EnsureCardFrameHooks()
     InstantEvaluateCards()
 end)
@@ -808,17 +812,39 @@ toggleBtn:HookScript("OnEnter", function(self)
 end)
 toggleBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
+local function RaiseFrameHierarchy(frame, level)
+    if not frame or not frame.SetFrameLevel then return end
+    frame:SetFrameStrata("FULLSCREEN_DIALOG")
+    frame:SetFrameLevel(level)
+    local kids = { frame:GetChildren() }
+    for i = 1, table.getn(kids) do
+        RaiseFrameHierarchy(kids[i], level + 2)
+    end
+end
+
 local ui = CreateFrame("Frame", "SilveryxdUIPickHelperFrame", UIParent)
 ui:SetWidth(430); ui:SetHeight(505); ui:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 ui:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 }
+    bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = false, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 }
 })
-ui:SetBackdropColor(0.06, 0.06, 0.10, 0.96)
-ui:SetFrameStrata("DIALOG")
+ui:SetBackdropColor(0.05, 0.05, 0.08, 1.0)
+ui:SetFrameStrata("FULLSCREEN_DIALOG")
+ui:SetFrameLevel(500)
 ui:SetMovable(true); ui:EnableMouse(true); ui:RegisterForDrag("LeftButton")
 ui:SetScript("OnDragStart", function(self) self:StartMoving() end)
 ui:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+ui:SetScript("OnShow", function(self)
+    local cf = getglobal("AZSCardsFrame")
+    local baseLvl = 500
+    if cf and cf.GetFrameLevel then
+        baseLvl = math.max(baseLvl, (cf:GetFrameLevel() or 0) + 50)
+    end
+    if highlightFrame and highlightFrame.GetFrameLevel then
+        baseLvl = math.max(baseLvl, (highlightFrame:GetFrameLevel() or 0) + 50)
+    end
+    RaiseFrameHierarchy(self, baseLvl)
+end)
 ui:Hide()
 
 local title = ui:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -956,6 +982,7 @@ colorBtn:SetScript("OnClick", function()
         end
     end
     ColorPickerFrame.hasOpacity = false
+    RaiseFrameHierarchy(ColorPickerFrame, ui:GetFrameLevel() + 50)
     ColorPickerFrame:SetColorRGB(prevR, prevG, prevB)
     ColorPickerFrame:Show()
 end)
@@ -1229,13 +1256,21 @@ local function DoAdd()
     local txt = addBox:GetText() or ""
     txt = string.gsub(txt, "^%s+", ""); txt = string.gsub(txt, "%s+$", "")
     if txt ~= "" then
-        local list = GetActiveList()
-        SilveryxdUIDB.pickHelper.manualTab[string.lower(txt)] = activeTab
-        if not FindInList(list, txt) then
+        local clsSkills, clsStats = PH_EnsureDB()
+        local list = (activeTab == "skills") and clsSkills or clsStats
+        local otherList = (activeTab == "skills") and clsStats or clsSkills
+        local tabName = (activeTab == "skills") and (UnitClass("player") or "Skills") or "Stats / Items"
+        local otherTabName = (activeTab == "skills") and "Stats / Items" or (UnitClass("player") or "Skills")
+
+        if FindInList(list, txt) then
+            PH_Print("|cffffd100" .. txt .. "|r is already in " .. tabName .. ".", true)
+        elseif FindInList(otherList, txt) then
+            PH_Print("|cffffd100" .. txt .. "|r is already in " .. otherTabName .. " (use > / < to move it).", true)
+        else
+            SilveryxdUIDB.pickHelper.manualTab[string.lower(txt)] = activeTab
             table.insert(list, 1, { name = txt, enabled = true, prio = 1 })
             scrollOffset = 0
             SilveryxdUI:RefreshPickHelperList()
-            local tabName = (activeTab == "skills") and (UnitClass("player") or "Skills") or "Stats / Items"
             PH_Print("Added to " .. tabName .. " (P1): |cffffd100" .. txt .. "|r", true)
         end
         addBox:SetText("")

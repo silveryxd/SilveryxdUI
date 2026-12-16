@@ -1280,12 +1280,23 @@ function SilveryxdUI:ApplyDefaultHUDVisibility()
 end
 
 local hudWatcher = CreateFrame("Frame", nil, UIParent)
+local isZoning = false
+hudWatcher:RegisterEvent("PLAYER_LEAVING_WORLD")
+hudWatcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+hudWatcher:SetScript("OnEvent", function(self, ev)
+    if ev == "PLAYER_LEAVING_WORLD" then
+        isZoning = true
+    elseif ev == "PLAYER_ENTERING_WORLD" then
+        isZoning = false
+    end
+end)
+
 local elapsedSince = 0
 hudWatcher:SetScript("OnUpdate", function(self, elapsed)
+    if isZoning or not SilveryxdUIDB then return end
     elapsedSince = elapsedSince + (elapsed or 0.02)
     if elapsedSince < 0.03 then return end
     elapsedSince = 0
-    if not SilveryxdUIDB then return end
     local now = GetTime()
     UpdateUnitFrame(playerHUD, now)
     UpdateUnitFrame(targetHUD, now)
