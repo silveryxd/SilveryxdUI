@@ -32,6 +32,9 @@ local holder = CreateFrame("Frame", "SilveryxdUIPartyMarksHolder", UIParent)
 holder:SetFrameStrata("LOW")
 holder:SetAllPoints(UIParent)
 
+local isZoning = false
+local zoneSettleTimer = 0
+
 local markFrames = {}
 local selfFrame = nil
 local partyAnchors = {}
@@ -211,7 +214,7 @@ end
 local ANCHOR_QUERY = { kinds = { "partyMember", "downedPartyMember" } }
 
 local function QueryPartyAnchors()
-    if GetNumPartyMembers() == 0 or type(AZS_GetWorldAnchors) ~= "function" then
+    if isZoning or zoneSettleTimer > 0 or GetNumPartyMembers() == 0 or type(AZS_GetWorldAnchors) ~= "function" then
         partyAnchors = {}
         partyCount = 0
         projReq = {}
@@ -249,15 +252,15 @@ local function QueryPartyAnchors()
 end
 
 local function UpdatePartyMarksPositions()
-    if partyCount == 0 or type(AZS_ProjectWorldAnchors) ~= "function" then
+    if isZoning or zoneSettleTimer > 0 or partyCount == 0 or type(AZS_ProjectWorldAnchors) ~= "function" then
         for i = 1, table.getn(markFrames) do
             if markFrames[i]:IsShown() then markFrames[i]:Hide() end
         end
         return
     end
 
-    local res = AZS_ProjectWorldAnchors(projReq)
-    local entries = res and res.entries
+    local ok, res = pcall(AZS_ProjectWorldAnchors, projReq)
+    local entries = (ok and type(res) == "table") and res.entries or nil
     if not entries then return end
 
     local cfg = (SilveryxdUIDB and SilveryxdUIDB.partyMarks) or { size = 34, yOffset = 22, showName = true }
@@ -307,10 +310,23 @@ function SilveryxdUI:RefreshPartyMarks()
     UpdatePartyMarksPositions()
 end
 
+holder:RegisterEvent("PLAYER_LEAVING_WORLD")
 holder:RegisterEvent("PLAYER_ENTERING_WORLD")
 holder:RegisterEvent("PARTY_MEMBERS_CHANGED")
 holder:RegisterEvent("UI_SCALE_CHANGED")
-holder:SetScript("OnEvent", function()
+holder:SetScript("OnEvent", function(self, ev)
+    if ev == "PLAYER_LEAVING_WORLD" then
+        isZoning = true
+        zoneSettleTimer = 0
+        partyAnchors, partyCount, projReq = {}, 0, {}
+        HideAllMarks()
+        return
+    elseif ev == "PLAYER_ENTERING_WORLD" then
+        isZoning = false
+        zoneSettleTimer = 0.80
+        partyAnchors, partyCount, projReq = {}, 0, {}
+        HideAllMarks()
+    end
     classCache = {}
     UpdateScaleRatio()
     local cfg = (SilveryxdUIDB and SilveryxdUIDB.partyMarks) or {}
@@ -319,12 +335,21 @@ holder:SetScript("OnEvent", function()
         return
     end
     UpdateSelfMark(cfg)
-    QueryPartyAnchors()
-    UpdatePartyMarksPositions()
+    if zoneSettleTimer <= 0 then
+        QueryPartyAnchors()
+        UpdatePartyMarksPositions()
+    end
 end)
 
 local queryTimer = 0
 holder:SetScript("OnUpdate", function(self, elapsed)
+    local dt = elapsed or 0.03
+    if isZoning then return end
+    if zoneSettleTimer > 0 then
+        zoneSettleTimer = zoneSettleTimer - dt
+        return
+    end
+
     local cfg = SilveryxdUIDB and SilveryxdUIDB.partyMarks
     if cfg and cfg.enabled == false then
         HideAllMarks()
@@ -333,7 +358,7 @@ holder:SetScript("OnUpdate", function(self, elapsed)
 
     UpdateSelfMark(cfg)
 
-    queryTimer = queryTimer + (elapsed or 0.03)
+    queryTimer = queryTimer + dt
     if queryTimer >= 0.40 then
         queryTimer = 0
         QueryPartyAnchors()
@@ -343,8 +368,5 @@ holder:SetScript("OnUpdate", function(self, elapsed)
         UpdatePartyMarksPositions()
     end
 end)
-
-
-
 
 

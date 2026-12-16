@@ -1,5 +1,9 @@
 local f = CreateFrame("Frame", "SilveryxdUI_BossPlatesFrame", UIParent)
+f:RegisterEvent("PLAYER_LEAVING_WORLD")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
+
+local isZoning = false
+local zoneSettleTimer = 0
 
 local cachedPlates, lastChildCount = {}, 0
 local liveUnitKinds, unitKindMaxHPs = {}, {}
@@ -137,7 +141,15 @@ local function ApplyOverlapMode(onlyBossPlates)
 end
 
 f:SetScript("OnEvent", function(self, ev)
-    if ev == "PLAYER_ENTERING_WORLD" then
+    if ev == "PLAYER_LEAVING_WORLD" then
+        isZoning = true
+        zoneSettleTimer = 0
+        cachedPlates, lastChildCount = {}, 0
+        anchorList, anchorKindsByName = {}, {}
+    elseif ev == "PLAYER_ENTERING_WORLD" then
+        isZoning = false
+        zoneSettleTimer = 0.80
+        cachedPlates, lastChildCount = {}, 0
         liveUnitKinds, unitKindMaxHPs = {}, {}
         anchorList, anchorKindsByName = {}, {}
         unitIdToName, debuffsByUnitId, debuffsByName = {}, {}, {}
@@ -685,7 +697,7 @@ local function SetTrashHidden(plate, bar, nameFS, hide)
         if plate.sxdSkull then plate.sxdSkull:Hide() end
         if plate.sxdText then plate.sxdText:SetText("") end
     else
-        if plate.sxdHideState == "shown" and (not bar or bar:IsShown()) then return end
+        if plate.sxdHideState == "shown" and (not bar or not bar:IsShown()) then return end
         plate.sxdHideState = "shown"
         local regs = { plate:GetRegions() }
         for i = 1, table.getn(regs) do
@@ -859,6 +871,11 @@ end
 local syncTimer, anchorTimer, projectTimer, scanTimer, cacheTimer, lastOverlapState = 0, 0, 0, 0, 0, nil
 f:SetScript("OnUpdate", function(self, elapsed)
     local dt = elapsed or 0.03
+    if isZoning then return end
+    if zoneSettleTimer > 0 then
+        zoneSettleTimer = zoneSettleTimer - dt
+        return
+    end
 
     local pCfg = SilveryxdUIDB and SilveryxdUIDB.plates
     local enabled = pCfg and pCfg.enabled
@@ -920,7 +937,6 @@ f:SetScript("OnUpdate", function(self, elapsed)
         end
     end
 end)
-
 
 
 
