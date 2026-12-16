@@ -71,6 +71,28 @@ local function CleanJunkEntries(list)
     end
 end
 
+local function SortCheckedToTop(list)
+    if type(list) ~= "table" then return end
+    local checked, unchecked = {}, {}
+    local n = table.getn(list)
+    for i = 1, n do
+        if list[i].enabled then
+            table.insert(checked, list[i])
+        else
+            table.insert(unchecked, list[i])
+        end
+    end
+    local pos = 0
+    for i = 1, table.getn(checked) do
+        pos = pos + 1
+        list[pos] = checked[i]
+    end
+    for i = 1, table.getn(unchecked) do
+        pos = pos + 1
+        list[pos] = unchecked[i]
+    end
+end
+
 local function CloneItemList(src)
     local out = {}
     if type(src) ~= "table" then return out end
@@ -116,6 +138,7 @@ local function PH_EnsureDB()
     for i = 1, table.getn(clsSkills) do
         if not tonumber(clsSkills[i].prio) then clsSkills[i].prio = 1 end
     end
+    SortCheckedToTop(clsSkills)
 
     if type(ph.statsByClass) ~= "table" then ph.statsByClass = {} end
     if type(ph.statsByClass[cls]) ~= "table" or table.getn(ph.statsByClass[cls]) == 0 then
@@ -130,6 +153,7 @@ local function PH_EnsureDB()
     for i = 1, table.getn(clsStats) do
         if not tonumber(clsStats[i].prio) then clsStats[i].prio = 1 end
     end
+    SortCheckedToTop(clsStats)
 
     if type(ph.fallbackByClass) ~= "table" then ph.fallbackByClass = {} end
     if ph.fallbackByClass[cls] == nil then
@@ -231,6 +255,7 @@ local function LearnCardTitle(name, isSkillHint, insertTop)
         else
             table.insert(clsSkills, entry)
         end
+        SortCheckedToTop(clsSkills)
     else
         if isJewel or forcedTab == "stats" then
             for _, list in pairs(ph.skillsByClass) do
@@ -246,6 +271,7 @@ local function LearnCardTitle(name, isSkillHint, insertTop)
                 else
                     table.insert(list, { name = name, enabled = false, prio = 1 })
                 end
+                SortCheckedToTop(list)
             end
         end
     end
@@ -823,7 +849,7 @@ local function RaiseFrameHierarchy(frame, level)
 end
 
 local ui = CreateFrame("Frame", "SilveryxdUIPickHelperFrame", UIParent)
-ui:SetWidth(430); ui:SetHeight(505); ui:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+ui:SetWidth(430); ui:SetHeight(532); ui:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 ui:SetBackdrop({
     bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = false, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 }
@@ -999,6 +1025,7 @@ end)
 
 local activeTab = "skills"
 local scrollOffset = 0
+local searchText = ""
 
 local tabSkillsBtn = SilveryxdUI:CreateButton(ui, 115, 22, "Skills")
 tabSkillsBtn:SetPoint("TOPLEFT", ui, "TOPLEFT", 14, -126)
@@ -1038,8 +1065,36 @@ tabStatsBtn:SetScript("OnClick", function()
     activeTab = "stats"; scrollOffset = 0; SilveryxdUI:RefreshPickHelperList()
 end)
 
+local searchLbl = ui:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+searchLbl:SetPoint("TOPLEFT", ui, "TOPLEFT", 16, -158)
+searchLbl:SetText("Search:")
+
+local searchBox = CreateFrame("EditBox", "SilveryxdUIPHSearchBox", ui, "InputBoxTemplate")
+searchBox:SetWidth(315); searchBox:SetHeight(20)
+searchBox:SetPoint("LEFT", searchLbl, "RIGHT", 10, 0)
+searchBox:SetAutoFocus(false)
+
+local clearSearchBtn = SilveryxdUI:CreateButton(ui, 22, 20, "x")
+clearSearchBtn:SetPoint("LEFT", searchBox, "RIGHT", 4, 0)
+
+searchBox:SetScript("OnTextChanged", function(self)
+    local txt = self:GetText() or ""
+    txt = string.gsub(txt, "^%s+", "")
+    txt = string.gsub(txt, "%s+$", "")
+    searchText = string.lower(txt)
+    scrollOffset = 0
+    SilveryxdUI:RefreshPickHelperList()
+end)
+searchBox:SetScript("OnEscapePressed", function(self)
+    self:ClearFocus()
+end)
+clearSearchBtn:SetScript("OnClick", function()
+    searchBox:SetText("")
+    searchBox:ClearFocus()
+end)
+
 local listWrap = CreateFrame("Frame", nil, ui)
-listWrap:SetPoint("TOPLEFT", ui, "TOPLEFT", 14, -154)
+listWrap:SetPoint("TOPLEFT", ui, "TOPLEFT", 14, -182)
 listWrap:SetPoint("BOTTOMRIGHT", ui, "BOTTOMRIGHT", -14, 76)
 listWrap:SetBackdrop({
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -1053,12 +1108,24 @@ local function GetActiveList()
     return (activeTab == "skills") and clsSkills or clsStats
 end
 
+local function BuildFilteredIndices(items)
+    local out = {}
+    if type(items) ~= "table" then return out end
+    for i = 1, table.getn(items) do
+        local nm = string.lower(items[i].name or "")
+        if searchText == "" or string.find(nm, searchText, 1, true) then
+            table.insert(out, i)
+        end
+    end
+    return out
+end
+
 local VISIBLE_ROWS = 10
 local rowFrames = {}
 
 listWrap:SetScript("OnMouseWheel", function(self, delta)
-    local list = GetActiveList() or {}
-    local maxOff = math.max(0, table.getn(list) - VISIBLE_ROWS)
+    local filtered = BuildFilteredIndices(GetActiveList())
+    local maxOff = math.max(0, table.getn(filtered) - VISIBLE_ROWS)
     scrollOffset = math.max(0, math.min(maxOff, scrollOffset - delta))
     SilveryxdUI:RefreshPickHelperList()
 end)
@@ -1101,6 +1168,7 @@ for i = 1, VISIBLE_ROWS do
         local list = GetActiveList()
         if r.itemIdx and list[r.itemIdx] then
             list[r.itemIdx].enabled = self:GetChecked() and true or false
+            SortCheckedToTop(list)
             SilveryxdUI:RefreshPickHelperList()
         end
     end)
@@ -1140,6 +1208,7 @@ for i = 1, VISIBLE_ROWS do
             SilveryxdUIDB.pickHelper.manualTab[string.lower(entry.name)] = dstTabKey
             if not FindInList(dstList, entry.name) then
                 table.insert(dstList, 1, entry)
+                SortCheckedToTop(dstList)
             end
             SilveryxdUI:RefreshPickHelperList()
             local destLabel = (dstTabKey == "skills") and (UnitClass("player") or "Skills") or "Stats / Items"
@@ -1157,9 +1226,11 @@ for i = 1, VISIBLE_ROWS do
         local list = GetActiveList()
         local idx = r.itemIdx
         if idx and idx > 1 then
-            local tmp = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = tmp
-            if idx - 1 <= scrollOffset then scrollOffset = math.max(0, scrollOffset - 1) end
-            SilveryxdUI:RefreshPickHelperList()
+            if list[idx].enabled == list[idx - 1].enabled then
+                local tmp = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = tmp
+                if scrollOffset > 0 then scrollOffset = math.max(0, scrollOffset - 1) end
+                SilveryxdUI:RefreshPickHelperList()
+            end
         end
     end)
 
@@ -1167,9 +1238,11 @@ for i = 1, VISIBLE_ROWS do
         local list = GetActiveList()
         local idx = r.itemIdx
         if idx and idx < table.getn(list) then
-            local tmp = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = tmp
-            if idx + 1 > scrollOffset + VISIBLE_ROWS then scrollOffset = scrollOffset + 1 end
-            SilveryxdUI:RefreshPickHelperList()
+            if list[idx].enabled == list[idx + 1].enabled then
+                local tmp = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = tmp
+                scrollOffset = scrollOffset + 1
+                SilveryxdUI:RefreshPickHelperList()
+            end
         end
     end)
 
@@ -1213,15 +1286,17 @@ function SilveryxdUI:RefreshPickHelperList()
     end
 
     local items = GetActiveList() or {}
-    local maxOff = math.max(0, table.getn(items) - VISIBLE_ROWS)
+    local filtered = BuildFilteredIndices(items)
+    local maxOff = math.max(0, table.getn(filtered) - VISIBLE_ROWS)
     if scrollOffset > maxOff then scrollOffset = maxOff end
 
     for i = 1, VISIBLE_ROWS do
-        local idx = scrollOffset + i
+        local fIdx = scrollOffset + i
+        local realIdx = filtered[fIdx]
         local r = rowFrames[i]
-        local it = items[idx]
+        local it = realIdx and items[realIdx] or nil
         if it then
-            r.itemIdx = idx
+            r.itemIdx = realIdx
             local pNum = tonumber(it.prio) or 1
             r.cb:SetChecked(it.enabled)
             r.prioBtn:SetText(it.enabled and ("|cffffd100P" .. pNum .. "|r") or ("|cff777777P" .. pNum .. "|r"))
@@ -1269,6 +1344,7 @@ local function DoAdd()
         else
             SilveryxdUIDB.pickHelper.manualTab[string.lower(txt)] = activeTab
             table.insert(list, 1, { name = txt, enabled = true, prio = 1 })
+            SortCheckedToTop(list)
             scrollOffset = 0
             SilveryxdUI:RefreshPickHelperList()
             PH_Print("Added to " .. tabName .. " (P1): |cffffd100" .. txt .. "|r", true)
@@ -1339,6 +1415,19 @@ SlashCmdList["SILVERYXDUIAP"] = function(msg)
         SilveryxdUI:TogglePickHelperWindow()
     end
 end
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
