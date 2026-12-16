@@ -49,8 +49,14 @@ local function SetSkipJewelEnabled(enable)
         SilveryxdUIDB.skipJewel = val
     end
     local cb = getglobal("AZSOption_autoSkipJewels")
-    if cb and cb.SetChecked then
-        cb:SetChecked(val)
+    if cb then
+        if cb.SetChecked then
+            cb:SetChecked(val)
+        end
+        local origOnClick = cb:GetScript("OnClick")
+        if origOnClick then
+            origOnClick(cb)
+        end
     end
     if type(AZS_SendCommand) == "function" then
         AZS_SendCommand("autoskipjewels", val and "on" or "off")
@@ -216,3 +222,4 @@ f:SetScript("OnEvent", function(self, ev, name)
     AttachAZSHooks()
     UpdateButtonVisuals()
 end)
+
