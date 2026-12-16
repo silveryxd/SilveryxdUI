@@ -943,6 +943,40 @@ local function BuildActivePlayerBuffMap(now)
     return byName, byTex, list
 end
 
+local function NormalizeTotemName(raw)
+    local s = string.lower(CleanUnitName(raw or ""))
+    s = string.gsub(s, "%s*%(rank%s*%d+%)", "")
+    s = string.gsub(s, "%s+[ivx]+$", "")
+    s = string.gsub(s, "%s+%d+$", "")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+
+local function BuildActiveTotemCounts()
+    local bySpell, byName = {}, {}
+    local runNow = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
+    if type(AZS_TOTEMS) == "table" then
+        for _, t in pairs(AZS_TOTEMS) do
+            if type(t) == "table" then
+                local cnt = tonumber(t.count) or 0
+                local ends = tonumber(t.ends) or 0
+                if cnt > 0 and (ends <= 0 or runNow <= 0 or ends > runNow) then
+                    local spId = tonumber(t.spell) or 0
+                    if spId > 0 then
+                        bySpell[spId] = (bySpell[spId] or 0) + cnt
+                    end
+                    local norm = NormalizeTotemName(t.name or "")
+                    if norm ~= "" then
+                        byName[norm] = (byName[norm] or 0) + cnt
+                    end
+                end
+            end
+        end
+    end
+    return bySpell, byName
+end
+
 local function FormatCDValue(rem)
     if rem >= 10 then
         return tostring(math.floor(rem + 0.5))
@@ -1169,6 +1203,7 @@ local function UpdateSkillSlots(now)
     end
 
     local buffByName, _, buffList = BuildActivePlayerBuffMap(now)
+    local totemBySpell, totemByName = BuildActiveTotemCounts()
 
     for i = 1, 6 do
         local s = slots[i]
@@ -1228,9 +1263,17 @@ local function UpdateSkillSlots(now)
                 s.rankTxt:SetText("")
             end
 
+            local spId = (hasEntrySpell and tonumber(entry.spell)) or 0
+            local normSpell = sName and NormalizeTotemName(sName) or ""
+            local totemCount = (spId > 0 and totemBySpell[spId]) or (normSpell ~= "" and totemByName[normSpell]) or 0
+
             local activeRem = sName and buffByName[string.lower(sName)] or nil
 
-            if activeRem and activeRem > 0.05 then
+            if totemCount > 0 then
+                s.durTxt:SetTextColor(0.35, 0.85, 1.0)
+                s.durTxt:SetText("x" .. tostring(totemCount))
+            elseif activeRem and activeRem > 0.05 then
+                s.durTxt:SetTextColor(1.0, 1.0, 1.0)
                 if activeRem >= 10 then
                     s.durTxt:SetText(string.format("%ds", math.floor(activeRem + 0.5)))
                 else
@@ -1313,6 +1356,9 @@ hudWatcher:SetScript("OnUpdate", function(self, elapsed)
         end
     end
 end)
+
+
+
 
 
 
