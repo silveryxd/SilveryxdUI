@@ -23,5 +23,4 @@ PartyFrames.lua
 PartyMarks.lua
 PickHelper.lua
 ChatBox.lua
-TooltipMove.lua
 Config.lua

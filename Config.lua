@@ -255,15 +255,6 @@ racialPickCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.racialPickOnRun = self:GetChecked() and true or false
 end)
 
-PageHeader(pgGeneral, "Tooltip", -232)
-
-local tooltipShowCB = MakeCheck(pgGeneral, "SilveryxdUITooltipShowCB", "Show Tooltip", PAD, -262)
-tooltipShowCB:SetScript("OnClick", function(self)
-    SilveryxdUIDB.tooltip = SilveryxdUIDB.tooltip or { enabled = true }
-    SilveryxdUIDB.tooltip.enabled = self:GetChecked() and true or false
-    if SilveryxdUI.ApplyTooltipMove then SilveryxdUI:ApplyTooltipMove() end
-end)
-
 PageHeader(pgGeneral, "Appearance", -110)
 
 local alphaValText = MakeLabel(pgGeneral, "Panel Opacity: 85%", PAD, -140)
@@ -1216,8 +1207,6 @@ function SilveryxdUI:UpdateConfigWindow()
     -- General
     lockCB:SetChecked(SilveryxdUIDB.locked)
     racialPickCB:SetChecked(SilveryxdUIDB.racialPickOnRun ~= false)
-    SilveryxdUIDB.tooltip = SilveryxdUIDB.tooltip or { enabled = true }
-    tooltipShowCB:SetChecked(SilveryxdUIDB.tooltip.enabled ~= false)
     SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
     gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
     gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
