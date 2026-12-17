@@ -62,6 +62,9 @@ local DEFAULTS = {
         fontSize = 12,
         alwaysShow = false,
     },
+    tooltip = {
+        enabled = true,
+    },
     panels = {
         spells      = { shown = true, scale = 1.0, snapTo = nil,           snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = -300, y = 0 },
         jewelry     = { shown = true, scale = 1.0, snapTo = "spells",      snapSide = "BOTTOM", point = "CENTER",     relPoint = "CENTER",     x = -300, y = -160 },
@@ -377,6 +380,7 @@ function SilveryxdUI:ResetAllDefaults()
     SilveryxdUIDB.cfgAlpha = 0.95
     SilveryxdUIDB.minimapPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 2, y = -2 }
     SilveryxdUIDB.grid = { enabled = false, size = 32 }
+    SilveryxdUIDB.tooltip = { enabled = true }
     SilveryxdUIDB.theme = {
         btnBg     = { 0.14, 0.16, 0.22 },
         btnBorder = { 0.45, 0.55, 0.75 },

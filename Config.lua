@@ -255,6 +255,15 @@ racialPickCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.racialPickOnRun = self:GetChecked() and true or false
 end)
 
+PageHeader(pgGeneral, "Tooltip", -232)
+
+local tooltipShowCB = MakeCheck(pgGeneral, "SilveryxdUITooltipShowCB", "Show Tooltip", PAD, -262)
+tooltipShowCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.tooltip = SilveryxdUIDB.tooltip or { enabled = true }
+    SilveryxdUIDB.tooltip.enabled = self:GetChecked() and true or false
+    if SilveryxdUI.ApplyTooltipMove then SilveryxdUI:ApplyTooltipMove() end
+end)
+
 PageHeader(pgGeneral, "Appearance", -110)
 
 local alphaValText = MakeLabel(pgGeneral, "Panel Opacity: 85%", PAD, -140)
@@ -1123,27 +1132,15 @@ local MODE_NAMES = {
     off  = "HP Text: Off",
 }
 
-function SilveryxdUI:UpdateConfigWindow()
-    if not SilveryxdUIDB then return end
-
-    local cAlpha = tonumber(SilveryxdUIDB.cfgAlpha) or 1.0
-    cfgAlphaSlider:SetValue(cAlpha)
-    cfgAlphaSliderText:SetText(string.format("Op: %d%%", math.floor(cAlpha * 100 + 0.5)))
-    ApplyConfigFrameStyle()
-
-    -- General
-    lockCB:SetChecked(SilveryxdUIDB.locked)
-    racialPickCB:SetChecked(SilveryxdUIDB.racialPickOnRun ~= false)
-    SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
-    gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
-    gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
-    local bgA = (SilveryxdUIDB.bgAlpha or 0.85)
-    alphaValText:SetText(string.format("Panel Opacity: %d%%", math.floor(bgA * 100 + 0.5)))
-    panelAlphaSlider:SetValue(bgA)
-    local pTipScale = (SilveryxdUIDB.party and tonumber(SilveryxdUIDB.party.tooltipScale)) or 1.0
-    partyTipText:SetText(string.format("Party Tooltip: %d%%", math.floor(pTipScale * 100 + 0.5)))
-
-    -- Nameplates
+-- ── Per-page sync helpers (2026-12-17) ──────────────────────────────
+-- UpdateConfigWindow sat AT Lua 5.0's hard limit of 60 upvalues per
+-- function; 61 is a COMPILE error that kills the WHOLE file (/sui + the
+-- minimap button vanished this way). Each helper below holds a subset of
+-- its page's locals as upvalues, so UpdateConfigWindow drops from 60 to
+-- 31 with margin to spare. The bodies are byte-for-byte the old inline
+-- blocks — DO NOT inline them back, that re-adds the upvalues and
+-- re-breaks the load.
+local function SyncNameplatesPage()
     plateEnableCB:SetChecked(SilveryxdUIDB.plates.enabled)
     plateClickCB:SetChecked(SilveryxdUIDB.plates.clickThrough)
     plateDebuffsCB:SetChecked(SilveryxdUIDB.plates.showDebuffs ~= false)
@@ -1153,8 +1150,9 @@ function SilveryxdUI:UpdateConfigWindow()
         local c = grp and SilveryxdUIDB[grp] and SilveryxdUIDB[grp][k]
         if c then tex:SetVertexColor(c[1], c[2], c[3], 1) end
     end
+end
 
-    -- Player HUD
+local function SyncHudPlayerBar()
     if SilveryxdUIDB.playerBar then
         pbShowCB:SetChecked(SilveryxdUIDB.panels.playerbar.shown ~= false)
         local pbScale = tonumber(SilveryxdUIDB.panels.playerbar.scale) or 1.0
@@ -1169,6 +1167,71 @@ function SilveryxdUI:UpdateConfigWindow()
         shOpLbl:SetText(string.format("Shield Op: %d%%", math.floor(shOp * 100 + 0.5)))
         shMeshLbl:SetText(string.format("Mesh Bright: %d%%", math.floor(shMb * 100 + 0.5)))
     end
+end
+
+local function SyncHudAuras()
+    hideHudCB:SetChecked(SilveryxdUIDB.hideDefaultHUD ~= false)
+    SilveryxdUIDB.targetDebuffs = SilveryxdUIDB.targetDebuffs or { enabled = true, side = "TOP" }
+    tgtDebuffCB:SetChecked(SilveryxdUIDB.targetDebuffs.enabled ~= false)
+    tgtDebuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.targetDebuffs.side or "TOP"] or "Pos: Top")
+    SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
+    plyBuffCB:SetChecked(SilveryxdUIDB.playerBuffs.enabled ~= false)
+    plyBuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerBuffs.side or "TOP"] or "Pos: Top")
+    SilveryxdUIDB.playerXP = SilveryxdUIDB.playerXP or { enabled = true, side = "BOTTOM" }
+    plyXPCB:SetChecked(SilveryxdUIDB.playerXP.enabled ~= false)
+    plyXPSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerXP.side or "BOTTOM"] or "Pos: Bot")
+end
+
+local function SyncChatPage()
+    if SilveryxdUIDB.chat then
+        chatShowCB:SetChecked(SilveryxdUIDB.panels.chat.shown ~= false)
+        local chatSc = tonumber(SilveryxdUIDB.panels.chat.scale) or 1.0
+        chatScaleLbl:SetText(string.format("%d%%", math.floor(chatSc * 100 + 0.5)))
+        chatAlwaysCB:SetChecked(SilveryxdUIDB.chat.alwaysShow == true)
+        chatFontLbl:SetText("Font Size: " .. tostring(SilveryxdUIDB.chat.fontSize or 12))
+    end
+end
+
+local function SyncPartyPage()
+    if SilveryxdUIDB.partyMarks then
+        partyShowCB:SetChecked(SilveryxdUIDB.panels.party.shown ~= false)
+        local partySc = tonumber(SilveryxdUIDB.panels.party.scale) or 1.0
+        partyScaleLbl:SetText(string.format("%d%%", math.floor(partySc * 100 + 0.5)))
+        pmEnableCB:SetChecked(SilveryxdUIDB.partyMarks.enabled ~= false)
+        pmNameCB:SetChecked(SilveryxdUIDB.partyMarks.showName ~= false)
+        pmSelfCB:SetChecked(SilveryxdUIDB.partyMarks.showSelf == true)
+        pmSizeLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.partyMarks.size or 34))
+        pmYLbl:SetText("Y: " .. tostring(SilveryxdUIDB.partyMarks.yOffset or 22))
+    end
+end
+
+function SilveryxdUI:UpdateConfigWindow()
+    if not SilveryxdUIDB then return end
+
+    local cAlpha = tonumber(SilveryxdUIDB.cfgAlpha) or 1.0
+    cfgAlphaSlider:SetValue(cAlpha)
+    cfgAlphaSliderText:SetText(string.format("Op: %d%%", math.floor(cAlpha * 100 + 0.5)))
+    ApplyConfigFrameStyle()
+
+    -- General
+    lockCB:SetChecked(SilveryxdUIDB.locked)
+    racialPickCB:SetChecked(SilveryxdUIDB.racialPickOnRun ~= false)
+    SilveryxdUIDB.tooltip = SilveryxdUIDB.tooltip or { enabled = true }
+    tooltipShowCB:SetChecked(SilveryxdUIDB.tooltip.enabled ~= false)
+    SilveryxdUIDB.grid = SilveryxdUIDB.grid or { enabled = false, size = 32 }
+    gridCB:SetChecked(SilveryxdUIDB.grid.enabled == true)
+    gridSzLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.grid.size or 32))
+    local bgA = (SilveryxdUIDB.bgAlpha or 0.85)
+    alphaValText:SetText(string.format("Panel Opacity: %d%%", math.floor(bgA * 100 + 0.5)))
+    panelAlphaSlider:SetValue(bgA)
+    local pTipScale = (SilveryxdUIDB.party and tonumber(SilveryxdUIDB.party.tooltipScale)) or 1.0
+    partyTipText:SetText(string.format("Party Tooltip: %d%%", math.floor(pTipScale * 100 + 0.5)))
+
+    -- Nameplates
+    SyncNameplatesPage()
+
+    -- Player HUD
+    SyncHudPlayerBar()
 
     -- HUD Frames
     for hRIdx = 1, table.getn(hudFrameRows) do
@@ -1188,37 +1251,13 @@ function SilveryxdUI:UpdateConfigWindow()
         end
     end
 
-    hideHudCB:SetChecked(SilveryxdUIDB.hideDefaultHUD ~= false)
-    SilveryxdUIDB.targetDebuffs = SilveryxdUIDB.targetDebuffs or { enabled = true, side = "TOP" }
-    tgtDebuffCB:SetChecked(SilveryxdUIDB.targetDebuffs.enabled ~= false)
-    tgtDebuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.targetDebuffs.side or "TOP"] or "Pos: Top")
-    SilveryxdUIDB.playerBuffs = SilveryxdUIDB.playerBuffs or { enabled = true, side = "TOP" }
-    plyBuffCB:SetChecked(SilveryxdUIDB.playerBuffs.enabled ~= false)
-    plyBuffSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerBuffs.side or "TOP"] or "Pos: Top")
-    SilveryxdUIDB.playerXP = SilveryxdUIDB.playerXP or { enabled = true, side = "BOTTOM" }
-    plyXPCB:SetChecked(SilveryxdUIDB.playerXP.enabled ~= false)
-    plyXPSideBtn:SetText(AURA_SIDE_LABELS[SilveryxdUIDB.playerXP.side or "BOTTOM"] or "Pos: Bot")
+    SyncHudAuras()
 
     -- Chat
-    if SilveryxdUIDB.chat then
-        chatShowCB:SetChecked(SilveryxdUIDB.panels.chat.shown ~= false)
-        local chatSc = tonumber(SilveryxdUIDB.panels.chat.scale) or 1.0
-        chatScaleLbl:SetText(string.format("%d%%", math.floor(chatSc * 100 + 0.5)))
-        chatAlwaysCB:SetChecked(SilveryxdUIDB.chat.alwaysShow == true)
-        chatFontLbl:SetText("Font Size: " .. tostring(SilveryxdUIDB.chat.fontSize or 12))
-    end
+    SyncChatPage()
 
     -- Party Marks
-    if SilveryxdUIDB.partyMarks then
-        partyShowCB:SetChecked(SilveryxdUIDB.panels.party.shown ~= false)
-        local partySc = tonumber(SilveryxdUIDB.panels.party.scale) or 1.0
-        partyScaleLbl:SetText(string.format("%d%%", math.floor(partySc * 100 + 0.5)))
-        pmEnableCB:SetChecked(SilveryxdUIDB.partyMarks.enabled ~= false)
-        pmNameCB:SetChecked(SilveryxdUIDB.partyMarks.showName ~= false)
-        pmSelfCB:SetChecked(SilveryxdUIDB.partyMarks.showSelf == true)
-        pmSizeLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.partyMarks.size or 34))
-        pmYLbl:SetText("Y: " .. tostring(SilveryxdUIDB.partyMarks.yOffset or 22))
-    end
+    SyncPartyPage()
 
     -- Spell Tracker
     if SilveryxdUIDB.spellCols then
