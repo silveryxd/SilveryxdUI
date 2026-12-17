@@ -123,7 +123,6 @@ function SilveryxdUI:UpdatePlayerBarStyle()
     local pb = (SilveryxdUIDB and SilveryxdUIDB.playerBar) or { width = 165, hpMode = "both", showShieldText = true, showBuffs = true, showSprint = true }
     f.baseWidth = tonumber(pb.width) or 165
     f:SetWidth(f.baseWidth)
-    f:SetHeight((pb.showBuffs == false) and 38 or 74)
     if pb.hpMode == "off" then
         hpText:Hide()
     else

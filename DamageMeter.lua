@@ -35,6 +35,13 @@ local meterRunId = nil
 
 local MAX_WINDOWS = 4
 local meterWindows = {}
+-- Sticky calibration state (set by /sui bandcal, cleared by /sui bandcal off):
+-- { l = leftInset, t = topInset, r = rightInset }. While non-nil, EVERY
+-- apply pass (ApplyMeterLook) re-asserts the red/green calibration look —
+-- Core.lua:ApplyPanelLayout stomps the backdrop color of all panels on
+-- every layout pass, so a one-shot calib apply just "blinks quick"
+-- (user-reported 2026-12-17).
+local bandCalibState = nil
 
 local function BindSavedMeterCache()
     if type(SilveryxdUIDB) ~= "table" then return end
@@ -75,6 +82,146 @@ local function ResetAllMeterData(newRunId)
     end
     if SilveryxdUIDB and SilveryxdUIDB.meterCache then
         SilveryxdUIDB.meterCache.runId = meterRunId
+    end
+end
+
+-- GLOBAL BASELINE (2026-12-17, Reset All fix): the server RE-SENDS cumulative
+-- run totals on every meter event (meterData[k] = parsed is a plain
+-- overwrite), so wiping the store — the old "Reset All" — just gets
+-- re-filled with the same numbers within a second (user-reported: window
+-- emptied for 1-2s, then the same totals came back). Correct mid-run reset
+-- = snapshot the current cumulative values per row and subtract them in
+-- the display (the same mechanic the per-window Reset button uses via
+-- cfg.base). The store itself stays intact.
+local globalBase = {}
+
+-- RESET-TIME KNOT SEED (2026-12-17): when a Reset clears the knot history,
+-- the fresh knots must be seeded with the server's cumulative value AT RESET
+-- TIME, not 0. A v=0 seed makes GetWindowDelta's "whole history inside the
+-- window" branch return the RAW cumulative (current - 0) for the first
+-- window after a mid-run reset — the "reset doesn't work in time-window
+-- mode" bug. knotSeed[key][id] = cumulative at the last reset for that
+-- bucket/row (incl. the "__TOTAL__" entry PushKnot seeds).
+local knotSeed = {}
+
+-- The baseline MUST survive /reload: the cumulative totals live in
+-- SilveryxdUIDB.meterCache (saved vars, restored on load), so a
+-- module-local baseline would vanish and the "reset" totals would come
+-- back after a reload (user-reported 2026-12-17: reset, reload, old
+-- numbers back). Bind the local table to the saved-vars table.
+local function EnsureGlobalBaseTable()
+    local mc = (type(SilveryxdUIDB) == "table") and SilveryxdUIDB.meterCache or nil
+    if type(mc) == "table" then
+        if type(mc.gbase) == "table" then
+            globalBase = mc.gbase
+        else
+            mc.gbase = globalBase
+        end
+    end
+end
+
+-- The knot seed must survive /reload too: the knot HISTORY is module-local
+-- (gone after a reload), so the next RecordHistory re-seeds fresh knots —
+-- without a persisted seed they'd get v=0 and the 15/30/60s views would
+-- show the full cumulative for the first window after "reset, then reload".
+local function EnsureKnotSeedTable()
+    local mc = (type(SilveryxdUIDB) == "table") and SilveryxdUIDB.meterCache or nil
+    if type(mc) == "table" then
+        if type(mc.kseed) == "table" then
+            knotSeed = mc.kseed
+        else
+            mc.kseed = knotSeed
+        end
+    end
+end
+
+local function SetGlobalBaseFromCurrent()
+    EnsureGlobalBaseTable()
+    EnsureKnotSeedTable()
+    for k in pairs(globalBase) do
+        globalBase[k] = nil
+    end
+    local keys = { "damage", "boss", "heal", "gdamage", "gboss", "gheal" }
+    for i = 1, 6 do
+        local k = keys[i]
+        local list = meterData[k]
+        if list and table.getn(list) > 0 then
+            local snap = {}
+            for j = 1, table.getn(list) do
+                local r = list[j]
+                local rowId = tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)
+                local v = tonumber(r.dmg) or 0
+                if v > (tonumber(snap[rowId]) or 0) then
+                    snap[rowId] = v
+                end
+            end
+            -- "__TOTAL__" feeds the knotSeed for PushKnot's __TOTAL__ row.
+            local tot = 0
+            for _, v in pairs(snap) do
+                tot = tot + (tonumber(v) or 0)
+            end
+            snap["__TOTAL__"] = tot
+            globalBase[k] = snap
+            knotSeed[k] = snap
+        else
+            globalBase[k] = nil
+            knotSeed[k] = nil
+        end
+        historyStore[k] = {}
+        historyStart[k] = nil
+    end
+end
+
+local function ClearGlobalBase()
+    EnsureGlobalBaseTable()
+    EnsureKnotSeedTable()
+    for k in pairs(globalBase) do
+        globalBase[k] = nil
+    end
+    -- Drop knot seeds too: a stale (larger) seed would clamp the next
+    -- run's 15/30/60s views to 0 forever, same failure mode as the baseline.
+    for k in pairs(knotSeed) do
+        knotSeed[k] = nil
+    end
+end
+
+-- STALE-BASELINE INVALIDATION (2026-12-17): if the server's cumulative
+-- for a row drops below half of a saved baseline value, the counter
+-- restarted (a new run that never sent AZSRUN/AZSZONE/AZSSTART, or a
+-- server-side reset) — the old baseline would then clamp the display to
+-- 0 forever (max(0, small - big)). Drop the stale entries from the
+-- global baseline and every per-window baseline. Mirrors the proven
+-- 0.5x detection RecordHistory already uses for knot history.
+local function InvalidateStaleBaselines(key, list)
+    if type(list) ~= "table" then return end
+    local function curValFor(rowId)
+        for j = 1, table.getn(list) do
+            local r = list[j]
+            if (tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)) == rowId then
+                return tonumber(r.dmg) or 0
+            end
+        end
+        return nil
+    end
+    local function DropStale(snap)
+        if type(snap) ~= "table" then return end
+        for rowId in pairs(snap) do
+            local cur = curValFor(rowId)
+            if cur ~= nil and cur < (tonumber(snap[rowId]) or 0) * 0.5 then
+                snap[rowId] = nil
+            end
+        end
+    end
+    EnsureGlobalBaseTable()
+    EnsureKnotSeedTable()
+    DropStale(globalBase[key])
+    DropStale(knotSeed[key])
+    local meters = SilveryxdUIDB and SilveryxdUIDB.meters
+    if type(meters) == "table" then
+        for i = 1, MAX_WINDOWS do
+            local m = meters[i]
+            if m and m.base then DropStale(m.base[key]) end
+        end
     end
 end
 
@@ -209,7 +356,13 @@ local function RecordHistory(key, list)
         if not knots then
             knots = {}
             bucket[id] = knots
-            table.insert(knots, { t = math.max(historyStart[key], now - 1), v = 0 })
+            -- Seed with the reset-time cumulative (knotSeed), not 0: after a
+            -- mid-run Reset the server counter does NOT restart, so a 0 seed
+            -- would make the 15/30/60s views show the full cumulative for the
+            -- first window after the click (see knotSeed declaration).
+            local seedV = 0
+            if knotSeed[key] then seedV = tonumber(knotSeed[key][id]) or 0 end
+            table.insert(knots, { t = math.max(historyStart[key], now - 1), v = seedV })
         end
         local n = table.getn(knots)
         if n > 0 and (now - knots[n].t) < 0.20 then
@@ -242,7 +395,14 @@ local function GetWindowDelta(key, rowId, currentVal, winSec)
     local elapsed = math.max(1, math.min(winSec, now - startT))
 
     if startT >= cutoff then
-        return math.max(0, currentVal), elapsed
+        -- The whole history is inside the window: delta = current minus
+        -- the value when history started. Returning the RAW currentVal
+        -- here is what made time-window (15/30/60s) views show the FULL
+        -- cumulative for the first winSec seconds after a Reset click —
+        -- the server counter did NOT restart, only our knot history did
+        -- (user-reported 2026-12-17: reset button "doesn't work").
+        local startVal = (knots[1] and tonumber(knots[1].v)) or 0
+        return math.max(0, currentVal - startVal), elapsed
     end
 
     local baseVal = knots[1].v
@@ -275,7 +435,7 @@ local function EnsureMeterDB()
     BindSavedMeterCache()
 end
 
-local function BuildRowsForConfig(cfg)
+local function BuildRowsForConfig(cfg, baseAll)
     local metric = cfg.metric or "damage"
     local winSec = tonumber(cfg.window) or 0
     local out = {}
@@ -283,6 +443,7 @@ local function BuildRowsForConfig(cfg)
 
     if cfg.scope == "solo" then
         local src = meterData[metric] or {}
+        local base = (winSec == 0) and ((baseAll and baseAll[metric]) or (globalBase and globalBase[metric])) or nil
         for i = 1, table.getn(src) do
             local r = src[i]
             local rawDmg = tonumber(r.dmg) or 0
@@ -293,6 +454,10 @@ local function BuildRowsForConfig(cfg)
                 local delta, el = GetWindowDelta(metric, rowId, rawDmg, winSec)
                 dmg = delta
                 dps = delta / el
+            elseif base then
+                local rowId = tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)
+                dmg = math.max(0, rawDmg - (tonumber(base[rowId]) or 0))
+                dps = (dmg > 0) and rawDps or 0
             end
             if dmg > 0 then
                 grandTotal = grandTotal + dmg
@@ -311,6 +476,7 @@ local function BuildRowsForConfig(cfg)
     else
         local gKey = "g" .. metric
         local src = meterData[gKey] or {}
+        local base = (winSec == 0) and ((baseAll and baseAll[gKey]) or (globalBase and globalBase[gKey])) or nil
         if cfg.inspectHero then
             for i = 1, table.getn(src) do
                 local r = src[i]
@@ -324,6 +490,10 @@ local function BuildRowsForConfig(cfg)
                         local delta, el = GetWindowDelta(gKey, rowId, rawDmg, winSec)
                         dmg = delta
                         dps = delta / el
+                    elseif base then
+                        local rowId = tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)
+                        dmg = math.max(0, rawDmg - (tonumber(base[rowId]) or 0))
+                        dps = (dmg > 0) and rawDps or 0
                     end
                     if dmg > 0 then
                         grandTotal = grandTotal + dmg
@@ -352,6 +522,10 @@ local function BuildRowsForConfig(cfg)
                     local delta, el = GetWindowDelta(gKey, rowId, rawDmg, winSec)
                     dmg = delta
                     dps = delta / el
+                elseif base then
+                    local rowId = tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)
+                    dmg = math.max(0, rawDmg - (tonumber(base[rowId]) or 0))
+                    dps = (dmg > 0) and rawDps or 0
                 end
                 if dmg > 0 then
                     grandTotal = grandTotal + dmg
@@ -443,6 +617,22 @@ local function CreateMeterWindow(winIdx)
     f.panelId = panelId
     f.scroll = 0
 
+    -- Slightly darker band across the header (title + button row + total line).
+    -- These anchors are START VALUES only — AlignHeaderBand (below, called
+    -- from ApplyMeterLook on every apply pass) re-measures the panel's live
+    -- backdrop background rectangle and re-anchors the band to its exact
+    -- left/top/right lines. Do not "fix" the numbers here; the measured
+    -- values win (2026-12-17: every hardcoded variant was user-rejected).
+    local headerBg = f:CreateTexture(nil, "BACKGROUND")
+    -- Calibrated band geometry (2026-12-17, /sui bandcal user-verified:
+    -- L=3 T=-3 R=3): 3px inward left/right, TOP pokes 3px ABOVE the
+    -- window edge (negative T), bottom fixed at -40.
+    headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+    headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -3)
+    headerBg:SetPoint("BOTTOM", f, "TOP", 0, -40)
+    headerBg:SetColorTexture(0, 0, 0, 0.40)
+    f.headerBg = headerBg
+
     if winIdx > 1 then
         f:HookScript("OnDragStart", function(self)
             if SilveryxdUIDB.locked then return end
@@ -469,8 +659,12 @@ local function CreateMeterWindow(winIdx)
         rightAnchor, relEdge, xPad = closeBtn, "TOPLEFT", -2
     end
 
+    -- Windows 2+ hang their row off the close button (which sits at y=-6),
+    -- so window 1 must use the same -6 offset or the row pokes above the
+    -- panel's top border.
+    local yPad = (winIdx == 1) and -6 or 0
     local addWinBtn = SilveryxdUI:CreateButton(f, 18, 16, "+")
-    addWinBtn:SetPoint("TOPRIGHT", rightAnchor, relEdge, xPad, 0)
+    addWinBtn:SetPoint("TOPRIGHT", rightAnchor, relEdge, xPad, yPad)
     addWinBtn:SetScript("OnClick", function() SilveryxdUI:OpenNewDamageMeter() end)
     addWinBtn:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -619,6 +813,49 @@ local function CreateMeterWindow(winIdx)
         f.bars[i] = row
     end
 
+    local rightEdge = -20
+    if winIdx == 1 then
+        local resetAllBtn = SilveryxdUI:CreateButton(f, 46, 14, "Reset All")
+        resetAllBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 2)
+        resetAllBtn:SetScript("OnClick", function()
+            -- pcall: chat is dead in this client, so an uncaught error
+            -- inside the handler would be invisible. Surface it on the
+            -- window instead.
+            local ok, err = pcall(SilveryxdUI.ResetAllMeterWindows, SilveryxdUI)
+            local f = meterWindows[1]
+            if not ok and f and f.totalHeader then
+                f.totalHeader:SetText("RESET ERROR: " .. tostring(err))
+            end
+        end)
+        resetAllBtn:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Reset All Meter Windows")
+            GameTooltip:AddLine("Clears damage/boss/heal data for every open meter window.", 0.8, 0.8, 0.8)
+            GameTooltip:Show()
+        end)
+        resetAllBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        rightEdge = -20 - 46 - 2
+    end
+
+    local resetBtn = SilveryxdUI:CreateButton(f, 34, 14, "Reset")
+    resetBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", rightEdge, 2)
+    resetBtn:SetScript("OnClick", function()
+        -- pcall: see Reset All above — surface handler errors on the
+        -- window (chat prints are invisible in this client).
+        local ok, err = pcall(SilveryxdUI.ResetMeterWindow, SilveryxdUI, winIdx)
+        local f = meterWindows[winIdx]
+        if not ok and f and f.totalHeader then
+            f.totalHeader:SetText("RESET ERROR: " .. tostring(err))
+        end
+    end)
+    resetBtn:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Reset This Window")
+        GameTooltip:AddLine("Resets this window's current metric to 0 without touching the others.", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(self, delta)
         self.scroll = math.max(0, self.scroll - delta)
@@ -628,15 +865,267 @@ local function CreateMeterWindow(winIdx)
     return f
 end
 
+local function ClearAllMeterBases()
+    for i = 1, MAX_WINDOWS do
+        local c = SilveryxdUIDB and SilveryxdUIDB.meters and SilveryxdUIDB.meters[i]
+        if c then c.base = nil end
+    end
+end
+
+-- Per-window reset: the data store is shared, so instead of wiping data we
+-- snapshot the current cumulative value of every row for this window's
+-- metric and display `current - baseline` from then on.
+function SilveryxdUI:ResetMeterWindow(winIdx)
+    EnsureMeterDB()
+    EnsureKnotSeedTable()
+    local cfg = SilveryxdUIDB.meters[winIdx]
+    local metric = cfg.metric or "damage"
+    local base = cfg.base or {}
+    local keys = { metric, "g" .. metric }
+    for i = 1, table.getn(keys) do
+        -- BOTH buckets must exist: the old `base[metric] = {}` only
+        -- initialized the solo bucket, so when the group store had rows
+        -- `rows[rowId]` below crashed on nil — the whole click handler
+        -- died silently (chat is dead in this client) and the reset did
+        -- nothing (user-reported 2026-12-17).
+        base[keys[i]] = {}
+        local k = keys[i]
+        local rows = base[k]
+        local src = meterData[k] or {}
+        for j = 1, table.getn(src) do
+            local r = src[j]
+            local rowId = tostring(r.name or "?") .. "|" .. tostring(r.spell or 0)
+            local v = tonumber(r.dmg) or 0
+            if v > (tonumber(rows[rowId]) or 0) then
+                rows[rowId] = v
+            end
+        end
+        -- Knot seed for this bucket: the snapshot IS the reset-time
+        -- cumulative per row; add the __TOTAL__ entry PushKnot needs.
+        local tot = 0
+        for _, v in pairs(rows) do
+            tot = tot + (tonumber(v) or 0)
+        end
+        rows["__TOTAL__"] = tot
+        knotSeed[k] = rows
+    end
+    cfg.base = base
+    -- Restart the time-window (15s/30s/60s) history for this metric too, so
+    -- a window in time-window mode visibly resets as well.
+    for i = 1, table.getn(keys) do
+        local k = keys[i]
+        historyStore[k] = {}
+        historyStart[k] = nil
+    end
+    if meterWindows[winIdx] then
+        meterWindows[winIdx].scroll = 0
+        meterWindows[winIdx].resetFlashUntil = GetTime() + 2
+    end
+    self:RefreshDamageMeter()
+    self:Print("Damage Meter reset (" .. metric .. ").")
+end
+
+function SilveryxdUI:ResetAllMeterWindows()
+    -- Baseline reset, NOT a store wipe: the server re-sends cumulative run
+    -- totals on the next meter event, so a wiped store just re-fills with
+    -- the same numbers within a second (the old behavior, user-reported).
+    -- Snapshot current values as the global baseline and clear the
+    -- per-window baselines so every window resets from this moment.
+    EnsureMeterDB()
+    SetGlobalBaseFromCurrent()
+    ClearAllMeterBases()
+    for i = 1, MAX_WINDOWS do
+        if meterWindows[i] then
+            meterWindows[i].scroll = 0
+            meterWindows[i].resetFlashUntil = GetTime() + 2
+        end
+    end
+    self:RefreshDamageMeter()
+    self:Print("All damage meter windows reset.")
+end
+
 for i = 1, MAX_WINDOWS do
     meterWindows[i] = CreateMeterWindow(i)
 end
 
+-- Border toggle (/sui -> Damage Meter -> "Window Border") + opacity
+-- sliders. Applied per window below, and re-applied on every layout pass
+-- (see the ApplyPanelLayout hook) so nothing can stomp the state back.
+-- Row backgrounds (the spell rows) intentionally keep their own fixed alpha.
+local METER_BORDER_BD = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 }
+}
+local METER_NO_BORDER_BD = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    tile = true, tileSize = 16, insets = { left = 3, right = 3, top = 3, bottom = 3 }
+}
+-- Align the header band's left/top/right edges to the panel's ACTUAL
+-- background rectangle (the "Panel Op" area) instead of guessing the
+-- backdrop insets. This client's rendered insets can't be inferred from
+-- the SetBackdrop table — 2026-12-17 iteration history: full-width 0,0
+-- bled, a 3px inset bled the other way, and even a fixed +3 top was off.
+-- So: read the live background texture's anchors (BackdropTemplate names
+-- it <frame>Background / keeps it in f.backgroundTexture) and copy the
+-- left/top/right offsets verbatim onto the band. Bottom stays -40.
+local headerBandDiagPrinted = false
+local function BandDebugLabel(f, text)
+    -- On-window diagnostic (2026-12-17): chat Print may be invisible/filtered
+    -- in this client, so the measurement is also shown as a small label
+    -- under the header band. Remove once the band is confirmed aligned.
+    if not f or not f.headerBg then return end
+    if not f.bandDebug then
+        f.bandDebug = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        f.bandDebug:SetPoint("BOTTOMLEFT", f.headerBg, "BOTTOMLEFT", 4, -14)
+        f.bandDebug:SetTextColor(1, 0.85, 0)
+    end
+    f.bandDebug:SetText(text)
+end
+local function AlignHeaderBand(f)
+    if not f or not f.headerBg then return end
+    local bg = f.backgroundTexture
+    if (not bg or not bg.GetTexture) then
+        bg = f.bgTexture or f.background or f.backdropTexture
+        if (not bg or not bg.GetTexture) then bg = nil end
+    end
+    if (not bg or not bg.GetTexture) then
+        local n = f:GetName()
+        local g = getglobal(n .. "Background") or getglobal(n .. "Backdrop")
+        if g and g.GetTexture then bg = g end
+    end
+    if not bg then
+        -- CALIBRATED DEFAULT (2026-12-17, user-verified via /sui bandcal
+        -- at L=3 T=-3 R=3 — red band sitting exactly on the green body
+        -- edges): 3px inward left/right, top pokes 3px above the window
+        -- edge (negative T), bottom fixed at -40.
+        -- This client does NOT expose the backdrop texture (all probes
+        -- nil), so this fallback is the path that runs here — re-asserted
+        -- on every apply pass, same as the sticky calibration.
+        f.headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+        f.headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -3)
+        f.headerBg:SetPoint("BOTTOM", f, "TOP", 0, -40)
+        if f.bandDebug then f.bandDebug:SetText("") end
+        return
+    end
+    local left, top, right = nil, nil, nil
+    local ok, n = pcall(function() return bg:GetNumPoints() end)
+    if ok and n and n > 0 then
+        for i = 1, n do
+            local p, rel, _, x, y = bg:GetPoint(i)
+            if rel == f then
+                if p == "TOPLEFT" then
+                    left = x; top = y
+                elseif p == "BOTTOMLEFT" and left == nil then
+                    left = x
+                elseif p == "TOPRIGHT" then
+                    right = x
+                    if top == nil then top = y end
+                elseif p == "BOTTOMRIGHT" and right == nil then
+                    right = x
+                end
+            end
+        end
+    end
+    left = left or 0
+    top = top or 3
+    right = right or 0
+    f.headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", left, top)
+    f.headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, top)
+    f.headerBg:SetPoint("BOTTOM", f, "TOP", 0, -40)
+    BandDebugLabel(f, ("band L=%s T=%s R=%s"):format(tostring(left), tostring(top), tostring(right)))
+    if not headerBandDiagPrinted then
+        headerBandDiagPrinted = true
+        SilveryxdUI:Print(("Header band aligned to panel area: left=%s top=%s right=%s"):format(tostring(left), tostring(top), tostring(right)))
+    end
+end
+
+-- NOTE: no change-tracking flag here — a shared flag previously caused the
+-- backdrop to be applied to window 1 only and skipped for 2-4.
+local function ApplyMeterLook(f)
+    local wantBorder = (SilveryxdUIDB and SilveryxdUIDB.meterBorder ~= false) or false
+    f:SetBackdrop(wantBorder and METER_BORDER_BD or METER_NO_BORDER_BD)
+    -- STICKY CALIBRATION (see bandCalibState): while /sui bandcal is on,
+    -- every apply pass re-asserts red band / green body — otherwise the
+    -- layout-pass stomps (Core.lua:ApplyPanelLayout) revert it within a
+    -- blink (user-reported 2026-12-17).
+    if bandCalibState and f.headerBg then
+        f:SetBackdropColor(0, 1, 0, 1)
+        f.headerBg:SetColorTexture(1, 0, 0, 1)
+        f.headerBg:SetPoint("TOPLEFT", f, "TOPLEFT", bandCalibState.l, bandCalibState.t)
+        f.headerBg:SetPoint("TOPRIGHT", f, "TOPRIGHT", -bandCalibState.r, bandCalibState.t)
+        f.headerBg:SetPoint("BOTTOM", f, "TOP", 0, -40)
+        BandDebugLabel(f, ("CAL L=%d T=%d R=%d (red=band, green=body)"):format(bandCalibState.l, bandCalibState.t, bandCalibState.r))
+        return
+    end
+    local headerA = (SilveryxdUIDB and tonumber(SilveryxdUIDB.meterHeaderOp)) or 0.40
+    local panelA = (SilveryxdUIDB and tonumber(SilveryxdUIDB.meterPanelOp)) or 0.85
+    -- Proven calls only: SetBackdropColor (Core.lua uses it on these exact
+    -- windows every layout pass) and SetColorTexture with alpha (the very
+    -- call that created the visible header band). No SetVertexColor.
+    f:SetBackdropColor(0.05, 0.05, 0.08, panelA)
+    -- Geometry: align the band to the panel's ACTUAL background rectangle
+    -- (measured, see AlignHeaderBand above) so its edges sit on the same
+    -- X/Y lines as the "Panel Op" area.
+    if pcall(AlignHeaderBand, f) then end
+    -- Header band alpha is ABSOLUTE and INDEPENDENT of Panel Op (user
+    -- requirement, 2026-12-17 FINAL): Header Op = header region only,
+    -- Panel Op = panel body only. The intermediate "relative" model
+    -- (headerA * panelA) was wrong — at Header 100% / Panel 0% the
+    -- header vanished. Do NOT multiply them.
+    if f.headerBg then f.headerBg:SetColorTexture(0, 0, 0, headerA) end
+end
+
+function SilveryxdUI:ApplyMeterBorder()
+    for i = 1, MAX_WINDOWS do
+        if meterWindows[i] then ApplyMeterLook(meterWindows[i]) end
+    end
+end
+
+function SilveryxdUI:ApplyMeterOpacities()
+    for i = 1, MAX_WINDOWS do
+        if meterWindows[i] then ApplyMeterLook(meterWindows[i]) end
+    end
+end
+
+-- CALIBRATION MODE (2026-12-17): this client does NOT expose the panel
+-- background texture (f.backgroundTexture / getglobal <frame>Background
+-- both nil — confirmed on-window), so the exact geometry of the
+-- "Panel Op" area can only be measured visually. /sui bandcal paints the
+-- band pure RED and the body pure GREEN (both alpha 1) so a screenshot —
+-- or just looking at the window — shows exactly where each edge sits.
+-- Optional insets: /sui bandcal <left> <top> <right> in pixels
+-- (positive = inward from the window edge) lets us nudge live and land
+-- the numbers without another code edit. /sui bandcal off restores the
+-- normal look.
+function SilveryxdUI:SetBandCalib(on, lIn, tIn, rIn)
+    if on then
+        bandCalibState = { l = lIn or 0, t = tIn or 0, r = rIn or 0 }
+    else
+        bandCalibState = nil
+    end
+    for i = 1, MAX_WINDOWS do
+        local f = meterWindows[i]
+        if f then
+            ApplyMeterLook(f)
+            if not bandCalibState and f.bandDebug then f.bandDebug:SetText("") end
+        end
+    end
+end
+SilveryxdUI:ApplyMeterOpacities()
+
 local origMeterApplyLayout = SilveryxdUI.ApplyPanelLayout
 SilveryxdUI.ApplyPanelLayout = function(self, id)
     origMeterApplyLayout(self, id)
-    local _, _, numStr = string.find(tostring(id or ""), "^meter(%d+)$")
+    local pId = tostring(id or "")
+    local _, _, numStr = string.find(pId, "^meter(%d+)$")
     local idx = tonumber(numStr)
+    -- Re-assert border/opacity after every layout pass (Core.lua resets
+    -- the backdrop color of all panels, which would stomp "Panel Op").
+    if pId == "meter" then
+        if meterWindows[1] then ApplyMeterLook(meterWindows[1]) end
+    elseif idx and idx >= 2 and idx <= MAX_WINDOWS then
+        if meterWindows[idx] then ApplyMeterLook(meterWindows[idx]) end
+    end
     if idx and idx >= 2 and idx <= MAX_WINDOWS then
         local f = meterWindows[idx]
         local mCfg = SilveryxdUIDB and SilveryxdUIDB.meters and SilveryxdUIDB.meters[idx]
@@ -707,6 +1196,15 @@ local function RefreshSingleWindow(f)
     end
 
     cfg = cfg or { active = true, metric = "damage", scope = "solo", window = 0 }
+
+    -- Keep the frame at least as wide as its base width so the header button
+    -- chain (All/Solo/Dmg/+/x) always fits inside the panel border.
+    local minW = f.baseWidth or 255
+    local curW = f:GetWidth()
+    if curW < minW then
+        f:SetWidth(minW)
+    end
+
     local metricLabels = { damage = "Dmg", boss = "Boss", heal = "Heal" }
     local shortTitles  = { damage = "Dmg", boss = "Boss", heal = "Heal" }
     local winSec = tonumber(cfg.window) or 0
@@ -723,9 +1221,17 @@ local function RefreshSingleWindow(f)
         f.title:SetText((shortTitles[cfg.metric] or "Dmg") .. suffix)
     end
 
-    local rows, grandTotal, grandDps = BuildRowsForConfig(cfg)
+    local rows, grandTotal, grandDps = BuildRowsForConfig(cfg, cfg.base or {})
     local totalRows = table.getn(rows)
-    f.totalHeader:SetText(string.format("%s  (%s/s)", FormatCompact(grandTotal), FormatCompact(grandDps)))
+    -- On-window reset confirmation: chat prints are INVISIBLE in this
+    -- client (DEFAULT_CHAT_FRAME is dead), so the window itself is the
+    -- only reliable channel for "the click landed" (user can't tell
+    -- whether a Reset click did anything otherwise).
+    if GetTime() < (f.resetFlashUntil or 0) then
+        f.totalHeader:SetText("RESET OK")
+    else
+        f.totalHeader:SetText(string.format("%s  (%s/s)", FormatCompact(grandTotal), FormatCompact(grandDps)))
+    end
 
     local maxScroll = math.max(0, totalRows - MAX_BARS)
     if f.scroll > maxScroll then f.scroll = maxScroll end
@@ -772,6 +1278,8 @@ evFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 evFrame:SetScript("OnEvent", function(self, event, arg1)
     if (event == "ADDON_LOADED" and arg1 == "SilveryxdUI") or event == "PLAYER_ENTERING_WORLD" then
         EnsureMeterDB()
+        EnsureGlobalBaseTable()
+        EnsureKnotSeedTable()
         if event == "ADDON_LOADED" then
             for i = 2, MAX_WINDOWS do
                 local mCfg = SilveryxdUIDB.meters[i]
@@ -790,6 +1298,7 @@ evFrame:SetScript("OnEvent", function(self, event, arg1)
                         if parsed and table.getn(parsed) > 0 then
                             ApplyOverflowToParsed(k, parsed)
                             meterData[k] = parsed
+                            InvalidateStaleBaselines(k, parsed)
                             RecordHistory(k, parsed)
                             SilveryxdUI:RefreshDamageMeter()
                         end
@@ -808,6 +1317,8 @@ evFrame:SetScript("OnEvent", function(self, event, arg1)
                         if newSig and newSig ~= "" then
                             if meterRunId and meterRunId ~= newSig then
                                 ResetAllMeterData(newSig)
+                                ClearAllMeterBases()
+                                ClearGlobalBase()
                                 SilveryxdUI:RefreshDamageMeter()
                             else
                                 meterRunId = newSig

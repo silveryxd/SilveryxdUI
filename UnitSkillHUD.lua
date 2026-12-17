@@ -821,7 +821,16 @@ local function UpdateUnitFrame(hud, now)
             local bgAlpha = tonumber(pbCfg.shieldBgAlpha) or 0.42
             local meshBright = tonumber(pbCfg.shieldMeshBright) or 0.88
             local totalHP = hp + math.max(0, shield)
-            hud.hpTxt:SetText(string.format("%d | %d%%", totalHP, pct))
+            local hpMode = (SilveryxdUIDB and SilveryxdUIDB.playerBar and SilveryxdUIDB.playerBar.hpMode) or "both"
+            if hpMode == "off" then
+                hud.hpTxt:SetText("")
+            elseif hpMode == "num" then
+                hud.hpTxt:SetText(string.format("%d", totalHP))
+            elseif hpMode == "pct" then
+                hud.hpTxt:SetText(string.format("%d%%", pct))
+            else
+                hud.hpTxt:SetText(string.format("%d | %d%%", totalHP, pct))
+            end
             hud.shieldTxt:SetText("")
             if shield > 0 and showShield then
                 local barW = hud.hpBar:GetWidth() or 163
@@ -1013,16 +1022,17 @@ local RACIAL_DEFS = {
     ["blood fury"]            = { cycle = 40.0, dur = 12.0, icon = "Interface\\Icons\\Racial_Orc_BerserkerStrength" },
     ["berserking"]            = { cycle = 35.0, dur = 10.0, icon = "Interface\\Icons\\Racial_Troll_Berserk", reqId = 26297 },
     ["stoneform"]             = { cycle = 30.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_UnholyStrength" },
-    ["will of the forsaken"]  = { cycle = 35.0, dur = 5.0,  icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" },
-    ["shadowmeld"]            = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Ambush" },
+    ["will of the forsaken"]  = { cycle = 60.0, dur = 4.0,  icon = "Interface\\Icons\\Spell_Shadow_RaiseDead" },
+    ["shadowmeld"]            = { cycle = 60.0, dur = 3.0,  icon = "Interface\\Icons\\Ability_Ambush" },
     ["darkflight"]            = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Druid_Dash" },
     ["dash"]                  = { cycle = 30.0, dur = 6.0,  icon = "Interface\\Icons\\Ability_Druid_Dash" },
-    ["war stomp"]             = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
-    ["warstomp"]              = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
-    ["quaking palm"]          = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_Monk_QuakingPalm" },
+    ["war stomp"]             = { cycle = 15.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
+    ["warstomp"]              = { cycle = 15.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_WarStomp" },
+    ["quaking palm"]          = { cycle = 20.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_Druid_Bash" },
     ["escape artist"]         = { cycle = 20.0, dur = 0.0,  icon = "Interface\\Icons\\Ability_Rogue_Trip" },
     ["arcane torrent"]        = { cycle = 25.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_Teleport" },
-    ["gift of the naaru"]     = { cycle = 35.0, dur = 15.0, icon = "Interface\\Icons\\Spell_Holy_HolyProtection" },
+    ["gift of the naaru"]     = { cycle = 60.0, dur = 5.0,  icon = "Interface\\Icons\\Spell_Holy_HolyProtection" },
+    ["rocket jump"]           = { cycle = 70.0, dur = 3.0,  icon = "Interface\\Icons\\INV_Gizmo_RocketBoot_01" },
     ["every man for himself"] = { cycle = 35.0, dur = 0.0,  icon = "Interface\\Icons\\Spell_Shadow_Charm" },
 }
 
@@ -1080,10 +1090,158 @@ combatWatcher:SetScript("OnEvent", function(_, _, _, subEvent, srcGUID, _, _, _,
     TriggerRacialProc(spellName, def.icon, GetTime())
 end)
 
+-- ── Racial picker ────────────────────────────────────────────────
+-- Icon grid shown on new run. Click a racial to place it in slot 7.
+-- Trigger-based racials start Ready; timer-based start with their
+-- cooldown already running from run start (AZS_RUN.t).
+
+local RACIAL_PICKER = {
+    { key = "will of the forsaken", label = "Will of the Forsaken", trigger = true  },
+    { key = "shadowmeld",           label = "Shadowmeld",           trigger = true  },
+    { key = "gift of the naaru",    label = "Gift of the Naaru",    trigger = true  },
+    { key = "rocket jump",          label = "Rocket Jump",          trigger = true  },
+    { key = "perception",           label = "Perception",           trigger = false },
+    { key = "blood fury",           label = "Blood Fury",           trigger = false },
+    { key = "berserking",           label = "Berserking",           trigger = false },
+    { key = "darkflight",           label = "Darkflight",           trigger = false },
+    { key = "stoneform",            label = "Stoneform",            trigger = false },
+    { key = "war stomp",            label = "War Stomp",            trigger = false },
+    { key = "escape artist",        label = "Escape Artist",        trigger = false },
+    { key = "arcane torrent",       label = "Arcane Torrent",       trigger = false },
+    { key = "quaking palm",         label = "Quaking Palm",         trigger = false },
+}
+
+local racialPickerFrame = nil
+
+local function SelectRacialFromPicker(idx)
+    local entry = RACIAL_PICKER[idx]
+    if not entry then return end
+    local def = RACIAL_DEFS[entry.key]
+    if not def then return end
+    local now = GetTime()
+    local runT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
+    local remainingCD = 0
+    if not entry.trigger then
+        remainingCD = math.max(0, def.cycle - runT)
+    end
+    racialState = {
+        name          = entry.label,
+        lowName       = entry.key,
+        icon          = def.icon,
+        procAt        = now,
+        activeEnd     = 0,
+        cycleLen      = def.cycle,
+        cycleEnd      = now + remainingCD,
+        isBuffPresent = false,
+    }
+    if racialPickerFrame then racialPickerFrame:Hide() end
+end
+
+local function BuildRacialPicker()
+    if racialPickerFrame then return end
+
+    local ICON  = 36
+    local GAP   = 6
+    local COLS  = 4
+    local PAD   = 12
+    local TITLE = 26
+
+    local count = table.getn(RACIAL_PICKER)
+    local rows  = math.ceil(count / COLS)
+    local w = COLS * ICON + (COLS - 1) * GAP + PAD * 2
+    local h = rows * ICON + (rows - 1) * GAP + PAD * 2 + TITLE
+
+    local f = CreateFrame("Frame", "SilveryxdRacialPicker", UIParent)
+    f:SetWidth(w)
+    f:SetHeight(h)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("MEDIUM")
+
+    local border = f:CreateTexture(nil, "BORDER")
+    border:SetAllPoints(f)
+    border:SetTexture("Interface\\Buttons\\WHITE8X8")
+    border:SetColorTexture(0.18, 0.18, 0.22, 1)
+
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    bg:SetColorTexture(0.07, 0.07, 0.09, 0.97)
+
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    title:SetPoint("TOP", f, "TOP", 0, -8)
+    title:SetText("Choose Racial")
+
+    for i = 1, count do
+        local entry = RACIAL_PICKER[i]
+        local def = RACIAL_DEFS[entry.key]
+        if not def then break end
+
+        local col = math.mod(i - 1, COLS)
+        local row = math.floor((i - 1) / COLS)
+        local x = PAD + col * (ICON + GAP)
+        local y = -(TITLE + PAD + row * (ICON + GAP))
+
+        local btn = CreateFrame("Button", "SilveryxdRacialBtn" .. i, f)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+        btn:SetWidth(ICON)
+        btn:SetHeight(ICON)
+
+        local btnBg = btn:CreateTexture(nil, "BACKGROUND")
+        btnBg:SetAllPoints(btn)
+        btnBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+        btnBg:SetColorTexture(0.13, 0.13, 0.16, 1)
+
+        local icon = btn:CreateTexture(nil, "OVERLAY")
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        icon:SetWidth(ICON - 6)
+        icon:SetHeight(ICON - 6)
+        icon:SetTexture(def.icon)
+
+        btn._bg = btnBg
+        btn._entry = entry
+        btn._def = def
+
+        btn:SetScript("OnEnter", function(self)
+            self._bg:SetColorTexture(0.22, 0.22, 0.28, 1)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine(self._entry.label)
+            if self._entry.trigger then
+                GameTooltip:AddLine("|cff888888Trigger-based — starts Ready|r")
+            else
+                GameTooltip:AddLine("|cff888888" .. math.floor(self._def.cycle) .. "s cooldown from run start|r")
+            end
+            if self._def.dur > 0 then
+                GameTooltip:AddLine("|cff888888" .. math.floor(self._def.dur) .. "s active duration|r")
+            end
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function(self)
+            self._bg:SetColorTexture(0.13, 0.13, 0.16, 1)
+            GameTooltip:Hide()
+        end)
+        btn:SetScript("OnClick", function()
+            SelectRacialFromPicker(i)
+        end)
+    end
+
+    f:Hide()
+    racialPickerFrame = f
+end
+
+local function ShowRacialPicker()
+    BuildRacialPicker()
+    racialPickerFrame:Show()
+end
+
 local function UpdateRacialSlot(s, buffList, now)
     local curRunT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
-    if curRunT > 0 and lastRunT > 0 and curRunT + 2 < lastRunT then
+    if curRunT > 0 and (lastRunT == 0 or curRunT + 2 < lastRunT) then
         racialState = nil
+        if SilveryxdUIDB.racialPickOnRun ~= false then
+            ShowRacialPicker()
+        end
     end
     lastRunT = curRunT
 

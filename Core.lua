@@ -3,6 +3,7 @@ SilveryxdUIDB = SilveryxdUIDB or {}
 
 local DEFAULTS = {
     locked = false,
+    racialPickOnRun = true,
     hideDefaultHUD = true,
     bgAlpha = 0.85,
     cfgAlpha = 0.95,
@@ -298,7 +299,12 @@ function SilveryxdUI:ApplyPanelLayout(id)
     if f.isDragging or f.isResizing then return end
 
     if not f.isCustomHUD then
-        f:SetBackdropColor(0.05, 0.05, 0.08, SilveryxdUIDB.bgAlpha or 0.85)
+        local a = SilveryxdUIDB.bgAlpha or 0.85
+        -- Meter panels have their own "Panel Op" setting (Damage Meter page).
+        if string.find(tostring(id), "^meter") and tonumber(SilveryxdUIDB.meterPanelOp) then
+            a = SilveryxdUIDB.meterPanelOp
+        end
+        f:SetBackdropColor(0.05, 0.05, 0.08, a)
     end
     if cfg.shown == false then
         f:Hide()
@@ -365,6 +371,7 @@ function SilveryxdUI:ResetAllDefaults()
             cfg.y = def.y
         end
     end
+    SilveryxdUIDB.racialPickOnRun = true
     SilveryxdUIDB.hideDefaultHUD = true
     SilveryxdUIDB.targetDebuffs = { enabled = true, side = "TOP" }
     SilveryxdUIDB.cfgAlpha = 0.95
