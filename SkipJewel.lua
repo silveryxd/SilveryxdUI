@@ -83,7 +83,7 @@ local function SendServerSkipState(val, keepDBFalse)
         SyncOptionCheckbox(cb, keepDBFalse and false or v)
     end
     if type(AZS_SendCommand) == "function" then
-        AZS_SendCommand("autoskipjewels", v and "on" or "off")
+        AZS_SendCommand("autoskipjewels " .. (v and "on" or "off"))
     end
     isApplying = false
 end
@@ -228,17 +228,26 @@ local function AttachAZSHooks()
         hookedCmd = true
         hooksecurefunc("AZS_SendCommand", function(cmd, arg)
             if isApplying then return end
+            -- 0.8.24: AZS_SendCommand takes one full command string ("autoskipjewels on"),
+            -- older builds sent (cmd, arg); accept both so the checkbox sync keeps working.
+            local checked
             if cmd == "autoskipjewels" then
-                local checked = (arg == "on" or arg == true or arg == 1 or arg == "1")
-                if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
-                local opt = getglobal("AZSOption_autoSkipJewels")
-                if opt then
-                    isApplying = true
-                    SyncOptionCheckbox(opt, checked)
-                    isApplying = false
-                end
-                UpdateButtonVisuals()
+                checked = (arg == "on" or arg == true or arg == 1 or arg == "1")
+            elseif cmd == "autoskipjewels on" then
+                checked = true
+            elseif cmd == "autoskipjewels off" then
+                checked = false
+            else
+                return
             end
+            if SilveryxdUIDB then SilveryxdUIDB.skipJewel = checked end
+            local opt = getglobal("AZSOption_autoSkipJewels")
+            if opt then
+                isApplying = true
+                SyncOptionCheckbox(opt, checked)
+                isApplying = false
+            end
+            UpdateButtonVisuals()
         end)
     end
 end
