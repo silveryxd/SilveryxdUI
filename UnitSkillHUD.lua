@@ -1046,6 +1046,7 @@ local RUNE_SPELL_IDS = {
 local learnedRacialCycle = {}
 local racialState = nil
 local lastRunT = 0
+local racialLastClock = nil
 
 local function TriggerRacialProc(spellName, iconPath, now)
     local low = string.lower(spellName)
@@ -1113,11 +1114,38 @@ local RACIAL_PICKER = {
 
 local racialPickerFrame = nil
 
-local function SelectRacialFromPicker(idx)
+-- Same raw-line field parser as LootTracker.lua's ExtractRawFields (local there).
+local function ExtractRacialRawFields(raw, baseFields)
+    local out = {}
+    if type(baseFields) == "table" then
+        for k, v in pairs(baseFields) do out[k] = v end
+    end
+    if type(raw) == "string" then
+        for k, v in string.gfind(raw, "([%a_][%w_]*)=([^|\t\r\n]+)") do
+            if out[k] == nil or out[k] == "" then out[k] = v end
+        end
+    end
+    return out
+end
+
+local function FindPickerEntry(key)
+    for i = 1, table.getn(RACIAL_PICKER) do
+        if RACIAL_PICKER[i].key == key then return i end
+    end
+    return nil
+end
+
+-- Rebuild racialState from the saved pick (SilveryxdUIDB.racialPick) so slot 7 is
+-- restored after a /reload. Timer-based racials resume their cooldown from the run
+-- clock, exactly as at selection time.
+local function ReseedRacialFromSaved()
+    local saved = (type(SilveryxdUIDB) == "table") and SilveryxdUIDB.racialPick or nil
+    if type(saved) ~= "table" or type(saved.key) ~= "string" then return false end
+    local idx = FindPickerEntry(saved.key)
+    if not idx then return false end
     local entry = RACIAL_PICKER[idx]
-    if not entry then return end
     local def = RACIAL_DEFS[entry.key]
-    if not def then return end
+    if not def then return false end
     local now = GetTime()
     local runT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
     local remainingCD = 0
@@ -1134,6 +1162,50 @@ local function SelectRacialFromPicker(idx)
         cycleEnd      = now + remainingCD,
         isBuffPresent = false,
     }
+    return true
+end
+
+-- True when the saved pick still belongs to the CURRENT run (so it can be restored
+-- silently instead of re-prompting). Two independent checks:
+--  1. run id: the pick's run must match the last known run id (SilveryxdUIDB.racialRunId,
+--     set from AZSZONE's `run`, stable all the run through and after a /reload).
+--  2. run clock: the pick was made at run-clock `at`; within a run the clock only
+--     advances, so the clock being >2s behind `at` means a new run started.
+local function RacialPickIsCurrent(curRunT)
+    local saved = (type(SilveryxdUIDB) == "table") and SilveryxdUIDB.racialPick or nil
+    if type(saved) ~= "table" or type(saved.key) ~= "string" or saved.key == "" then return false end
+    local runId = (type(SilveryxdUIDB.racialRunId) == "string" and SilveryxdUIDB.racialRunId) or ""
+    local pickRun = (type(saved.run) == "string" and saved.run) or ""
+    if runId ~= "" and (pickRun == "" or (pickRun ~= "noid" and runId ~= pickRun)) then return false end
+    local at = tonumber(saved.at) or 0
+    if curRunT > 0 and at > 0 and curRunT + 2 < at then return false end
+    return true
+end
+
+-- New run: the saved pick is from the previous run and no longer applies.
+local function RacialNewRun()
+    if type(SilveryxdUIDB) == "table" then SilveryxdUIDB.racialPick = nil end
+    racialState = nil
+    if racialPickerFrame and racialPickerFrame:IsShown() then
+        racialPickerFrame:Hide()
+    end
+end
+
+local function SelectRacialFromPicker(idx)
+    local entry = RACIAL_PICKER[idx]
+    if not entry then return end
+    if not RACIAL_DEFS[entry.key] then return end
+    -- Persist the pick for this run (SavedVariables survive a /reload), so the picker
+    -- does NOT re-appear on reload and slot 7 is restored from here.
+    if type(SilveryxdUIDB) == "table" then
+        local runId = (type(SilveryxdUIDB.racialRunId) == "string" and SilveryxdUIDB.racialRunId) or ""
+        SilveryxdUIDB.racialPick = {
+            run = (runId ~= "") and runId or "noid",
+            key = entry.key,
+            at  = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0,
+        }
+    end
+    ReseedRacialFromSaved()
     if racialPickerFrame then racialPickerFrame:Hide() end
 end
 
@@ -1237,13 +1309,27 @@ end
 
 local function UpdateRacialSlot(s, buffList, now)
     local curRunT = (type(AZS_RUN) == "table" and tonumber(AZS_RUN.t)) or 0
-    if curRunT > 0 and (lastRunT == 0 or curRunT + 2 < lastRunT) then
-        racialState = nil
-        if SilveryxdUIDB.racialPickOnRun ~= false then
-            ShowRacialPicker()
-        end
+    if curRunT > 0 and lastRunT > 0 and curRunT + 2 < lastRunT then
+        -- Run clock rolled back vs. what this session tracked: a genuinely new run
+        -- (the AZS_RUN.t-starting-over fallback for servers without a run id).
+        -- Note: lastRunT == 0 is the /reload case and is NOT a new run - the saved
+        -- pick below restores slot 7 instead of re-prompting.
+        RacialNewRun()
     end
     lastRunT = curRunT
+
+    if not racialState then
+        local restored = false
+        if RacialPickIsCurrent(curRunT) then
+            restored = ReseedRacialFromSaved()
+        end
+        if not restored then
+            if type(SilveryxdUIDB) == "table" then SilveryxdUIDB.racialPick = nil end
+            if SilveryxdUIDB.racialPickOnRun ~= false then
+                ShowRacialPicker()
+            end
+        end
+    end
 
     local azsName = nil
     local hasRuneBerserking = false
@@ -1349,6 +1435,42 @@ local function UpdateRacialSlot(s, buffList, now)
         s.box.racialState = "Ready"
     end
 end
+
+-- /reload-safe new-run detection for the racial pick (same proven pattern as
+-- LootTracker.lua): the run's own id is AZSZONE's `run` field ("r" + eight hex digits,
+-- the same all the run through AND after a /reload - see AzerothSurvivorsAPI/Api.lua's
+-- run-id note). A different id = a new run -> wipe the saved pick (picker re-appears
+-- once the run clock is running). The same id (/reload, rejoin) = the same run -> the
+-- saved pick is left in place and restored silently into slot 7. On older servers
+-- where `run` is a constant, the AZSRUN clock jumping back >5s is the new-run signal
+-- instead (the API's own run-counter test).
+local racialEvFrame = CreateFrame("Frame")
+racialEvFrame:RegisterEvent("ADDON_LOADED")
+racialEvFrame:SetScript("OnEvent", function(self, event, arg1)
+    if event ~= "ADDON_LOADED" or arg1 ~= "SilveryxdUI" then return end
+    if type(AZS) ~= "table" or type(AZS.On) ~= "function" or type(AZS_Fields) ~= "function" then return end
+    AZS.On("AZSZONE", function(raw)
+        local fields = ExtractRacialRawFields(raw, AZS_Fields(raw))
+        local run = fields and tostring(fields.run or "") or ""
+        if run == "" then return end
+        local last = (type(SilveryxdUIDB) == "table" and type(SilveryxdUIDB.racialRunId) == "string") and SilveryxdUIDB.racialRunId or ""
+        if last == "" or last ~= run then
+            RacialNewRun()
+        end
+        if type(SilveryxdUIDB) == "table" then SilveryxdUIDB.racialRunId = run end
+    end)
+    AZS.On("AZSRUN", function(raw)
+        local t = nil
+        local fields = ExtractRacialRawFields(raw, AZS_Fields(raw))
+        if fields then t = tonumber(fields.t) end
+        if not t and type(AZS_RUN) == "table" then t = tonumber(AZS_RUN.t) end
+        if not t then return end
+        if racialLastClock and t + 5 < racialLastClock then
+            RacialNewRun()
+        end
+        racialLastClock = t
+    end)
+end)
 
 local function UpdateSkillSlots(now)
     local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.skillbarhud

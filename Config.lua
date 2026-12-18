@@ -221,7 +221,7 @@ local pgGeneral = contentPages["general"]
 
 PageHeader(pgGeneral, "Window Controls", -14)
 
-local lockCB = MakeCheck(pgGeneral, "SilveryxdUILockCB", "Lock Windows", PAD, -44)
+local lockCB = MakeCheck(pgGeneral, "SilveryxdUILockCB", "Lock Windows (hides tooltips while unchecked)", PAD, -44)
 lockCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.locked = self:GetChecked() and true or false
     ApplyConfigFrameStyle()

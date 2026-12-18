@@ -35,6 +35,7 @@ local NICE_STAT_LABELS = {
 
 local itemMetaCache, setBonusCache = {}, {}
 local runState = { id = nil, entries = {}, totalCount = 0, scroll = 0 }
+local trophyState = {}
 
 local function BindSavedLootState()
     if type(SilveryxdUIDB) ~= "table" then return end
@@ -76,6 +77,36 @@ end
 
 local function CapitalizeWords(s)
     return string.gsub(tostring(s or ""), "(%a)([%w']*)", function(a, b) return string.upper(a) .. b end)
+end
+
+-- Per-run trophy & seal ledger (AZSTROPHY: key, icon, name, n copies), kept per key in
+-- SilveryxdUIDB.trophies; wiped on each new run and by the Clear button, just like the drop list.
+local function BindTrophyState()
+    if type(SilveryxdUIDB) ~= "table" then return end
+    if type(SilveryxdUIDB.trophies) ~= "table" then
+        SilveryxdUIDB.trophies = trophyState
+    else
+        for k, v in pairs(trophyState) do
+            if SilveryxdUIDB.trophies[k] == nil then SilveryxdUIDB.trophies[k] = v end
+        end
+        trophyState = SilveryxdUIDB.trophies
+    end
+end
+
+local function RecordTrophy(name, icon, n, key)
+    BindTrophyState()
+    local k = (type(key) == "string" and key ~= "") and key or string.lower(tostring(name or ""))
+    if k == "" then return end
+    local copies = math.floor(tonumber(n) or 1)
+    if copies < 1 then return end
+    local row = trophyState[k]
+    if type(row) ~= "table" then
+        row = {}
+        trophyState[k] = row
+    end
+    row.n = (tonumber(row.n) or 0) + copies
+    if type(icon) == "string" and icon ~= "" then row.icon = icon end
+    if type(name) == "string" and name ~= "" then row.name = CleanItemName(name) end
 end
 
 local function GetRarityColor(r)
@@ -311,6 +342,12 @@ local function ResetLootRun(newId)
     runState.entries = {}
     runState.totalCount = 0
     runState.scroll = 0
+    -- Trophies and seals follow the run exactly like drops: a new run (or the Clear button)
+    -- wipes the ledger, so a fresh start shows a clean tracker.
+    BindTrophyState()
+    for k in pairs(trophyState) do
+        trophyState[k] = nil
+    end
 end
 
 local function RecordDrop(name, icon, rarity, rawFields)
@@ -415,6 +452,17 @@ local function ShowLootItemTooltip(btn)
     GameTooltip:Show()
 end
 
+local function TrophyTotal()
+    BindTrophyState()
+    local total = 0
+    for k, v in pairs(trophyState) do
+        if type(v) == "table" and (tonumber(v.n) or 0) > 0 then
+            total = total + (tonumber(v.n) or 0)
+        end
+    end
+    return total
+end
+
 local clearBtn = SilveryxdUI:CreateButton(f, 42, 16, "Clear")
 clearBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
 clearBtn:SetScript("OnClick", function()
@@ -425,21 +473,30 @@ end)
 f:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("|cff66ccffSilveryxdUI Loot Tracker|r")
-    GameTooltip:AddLine("Drops This Run: " .. runState.totalCount, 1, 1, 1)
+    GameTooltip:AddLine("Trophies: " .. tostring(TrophyTotal()), 1.0, 0.82, 0.2)
+    GameTooltip:AddLine("Items: " .. runState.totalCount, 1, 1, 1)
+    GameTooltip:AddLine("Trophies & seals: copies this run, hover one for its name", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Hover any item to view its stats & set bonuses", 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Scroll wheel to browse drops", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Scroll wheel to browse items", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 local emptyText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-emptyText:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -30)
+emptyText:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -28)
 emptyText:SetTextColor(0.6, 0.6, 0.65)
 emptyText:SetText("No drops yet this run")
 
 local COLS, ROWS = 5, 3
 local SLOTS = COLS * ROWS
 local slotBtns = {}
+-- Trophy section over the drops grid: a 5-wide icon row, per-run counts, gold ring.
+local TROPHY_COLS, TROPHY_MAX = 5, 25
+local TROPHY_SIZE = 28
+local TROPHY_PITCH = 32
+local TROPHY_LABEL_Y = 28
+local TROPHY_TOP = 48
+local TROPHY_GAP = 28
 
 for i = 1, SLOTS do
     local col = math.mod(i - 1, COLS)
@@ -465,6 +522,54 @@ for i = 1, SLOTS do
     slotBtns[i] = b
 end
 
+local trophyLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+trophyLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -TROPHY_LABEL_Y)
+trophyLabel:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+trophyLabel:SetJustifyH("LEFT")
+trophyLabel:SetTextColor(1.0, 0.82, 0.2)
+trophyLabel:Hide()
+
+local dropsLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+dropsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -26)
+dropsLabel:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+dropsLabel:SetJustifyH("LEFT")
+dropsLabel:SetTextColor(0.80, 0.80, 0.85)
+dropsLabel:Hide()
+
+local trophySlots = {}
+for i = 1, TROPHY_MAX do
+    local col = math.mod(i - 1, TROPHY_COLS)
+    local row = math.floor((i - 1) / TROPHY_COLS)
+    local b = CreateFrame("Frame", nil, f)
+    b:SetWidth(TROPHY_SIZE); b:SetHeight(TROPHY_SIZE)
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", 12 + col * 34, -TROPHY_TOP - row * TROPHY_PITCH)
+    b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    b:SetBackdropBorderColor(1.0, 0.82, 0.0, 1)
+    b:EnableMouse(true)
+
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    b.count:SetShadowOffset(1, -1)
+
+    b:SetScript("OnEnter", function(self)
+        if not self.data then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine(self.data.name, 1.0, 0.82, 0.2)
+        GameTooltip:AddLine("Copies: " .. tostring(self.data.n), 0.80, 0.80, 0.85)
+        GameTooltip:AddLine(self.data.key, 0.60, 0.60, 0.65)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Hide()
+    trophySlots[i] = b
+end
+
 local function BuildDropList()
     BindSavedLootState()
     SyncArmorCache()
@@ -487,18 +592,85 @@ local function BuildDropList()
     return list
 end
 
+local function LayoutItemGrid(itemTop)
+    for i = 1, SLOTS do
+        local col = math.mod(i - 1, COLS)
+        local row = math.floor((i - 1) / COLS)
+        slotBtns[i]:SetPoint("TOPLEFT", f, "TOPLEFT", 12 + col * 34, -itemTop - row * 32)
+    end
+    emptyText:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(itemTop + 2))
+end
+
+local function RefreshTrophySection()
+    BindTrophyState()
+    local rows = {}
+    for k, v in pairs(trophyState) do
+        if type(v) == "table" and (tonumber(v.n) or 0) > 0 then
+            rows[table.getn(rows) + 1] = { key = k, icon = v.icon, name = v.name or k, n = v.n }
+        end
+    end
+    table.sort(rows, function(a, b) return a.key < b.key end)
+    if table.getn(rows) == 0 then
+        trophyLabel:Hide()
+        for i = 1, TROPHY_MAX do trophySlots[i].data = nil; trophySlots[i]:Hide() end
+        return 0
+    end
+    local total = 0
+    for i = 1, table.getn(rows) do total = total + rows[i].n end
+    trophyLabel:Show()
+    trophyLabel:SetText("TROPHIES  (total " .. tostring(total) .. ")")
+    local shown = 0
+    for i = 1, TROPHY_MAX do
+        local d = rows[i]
+        local b = trophySlots[i]
+        if d then
+            shown = i
+            local tex = d.icon or "INV_Misc_QuestionMark"
+            if not string.find(tex, "[\\/]") then tex = "Interface\\Icons\\" .. tex end
+            b.icon:SetTexture(tex)
+            b.count:SetText(tostring(d.n))
+            b.data = d
+            b:Show()
+        else
+            b.data = nil
+            b:Hide()
+        end
+    end
+    return math.ceil(shown / TROPHY_COLS)
+end
+
 function SilveryxdUI:RefreshLootTracker()
+    local trophyRows = RefreshTrophySection()
+    local itemTop
+    if trophyRows > 0 then
+        local lastTrophyBottom = TROPHY_TOP + (trophyRows - 1) * TROPHY_PITCH + TROPHY_SIZE
+        itemTop = lastTrophyBottom + TROPHY_GAP
+        dropsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(lastTrophyBottom + 2))
+    else
+        itemTop = 26
+    end
+    LayoutItemGrid(itemTop)
+
     local rows = BuildDropList()
     local total = table.getn(rows)
 
     if total == 0 then
         emptyText:Show()
+        dropsLabel:Hide()
         for i = 1, SLOTS do slotBtns[i].data = nil; slotBtns[i]:Hide() end
-        f:SetHeight(50)
+        local h = itemTop + 30
+        if h < 58 then h = 58 end
+        f:SetHeight(h)
         return
     end
 
     emptyText:Hide()
+    if trophyRows > 0 then
+        dropsLabel:Show()
+        dropsLabel:SetText("DROPS THIS RUN (" .. tostring(total) .. ")")
+    else
+        dropsLabel:Hide()
+    end
     local maxScroll = math.max(0, math.ceil(total / COLS) - ROWS)
     if runState.scroll > maxScroll then runState.scroll = maxScroll end
     local startIdx = runState.scroll * COLS
@@ -524,7 +696,7 @@ function SilveryxdUI:RefreshLootTracker()
     end
 
     local numRows = math.max(1, math.ceil(visibleCount / COLS))
-    f:SetHeight(28 + numRows * 32 + 4)
+    f:SetHeight(itemTop + numRows * 32 + 6)
 end
 
 f:EnableMouseWheel(true)
@@ -547,6 +719,7 @@ evFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 evFrame:SetScript("OnEvent", function(self, event, arg1)
     if (event == "ADDON_LOADED" and arg1 == "SilveryxdUI") or event == "PLAYER_ENTERING_WORLD" then
         BindSavedLootState()
+        BindTrophyState()
         if event == "ADDON_LOADED" and type(AZS) == "table" and type(AZS.On) == "function" and type(AZS_Fields) == "function" then
             AZS.On("AZSLOOT", function(raw)
                 local fields = ExtractRawFields(raw, AZS_Fields(raw))
@@ -556,21 +729,48 @@ evFrame:SetScript("OnEvent", function(self, event, arg1)
                     SilveryxdUI:RefreshLootTracker()
                 end
             end)
-            local resetEvents = { "AZSRUN", "AZSZONE", "AZSSTART" }
-            for i = 1, table.getn(resetEvents) do
-                AZS.On(resetEvents[i], function(raw)
-                    local fields = ExtractRawFields(raw, AZS_Fields(raw))
-                    local newSig = (fields and (fields.id or fields.run or fields.zone)) and tostring(fields.id or fields.run or fields.zone) or nil
-                    if newSig and newSig ~= "" then
-                        if runState.id and runState.id ~= newSig then
-                            ResetLootRun(newSig)
-                            SilveryxdUI:RefreshLootTracker()
-                        else
-                            runState.id = newSig
-                        end
-                    end
-                end)
+            AZS.On("AZSTROPHY", function(raw)
+                local fields = ExtractRawFields(raw, AZS_Fields(raw))
+                if fields and fields.name then
+                    RecordTrophy(fields.name, fields.icon, fields.n, fields.key)
+                    SilveryxdUI:RefreshLootTracker()
+                end
+            end)
+            -- New-run reset, the game's own way (see AzerothSurvivors' Run.lua and Settings.lua):
+            -- the run's own id is AZSZONE's `run` field ("r" + eight hex digits on our server,
+            -- the same all the run through and after a /reload — see the API's run-id note).
+            -- A different id = a new run -> reset; the same id (/reload, rejoin) = the same run
+            -- -> the tracker's drops and trophies are left exactly as they were.
+            -- On an older server `run` is a constant; there the run's clock (AZSRUN's `t`)
+            -- starting over is the new-run signal instead (the API's own run counter, same test).
+            local lastRunClock = nil
+            local function BeginNewRun(run)
+                if run and run ~= "" then runState.id = run end
+                ResetLootRun(runState.id)
+                SilveryxdUI:RefreshLootTracker()
             end
+            AZS.On("AZSZONE", function(raw)
+                local fields = ExtractRawFields(raw, AZS_Fields(raw))
+                local run = fields and tostring(fields.run or "") or ""
+                if run == "" then return end
+                if not runState.id or runState.id ~= run then
+                    BeginNewRun(run)
+                else
+                    runState.id = run
+                end
+                lastRunClock = nil
+            end)
+            AZS.On("AZSRUN", function(raw)
+                local t = nil
+                local fields = ExtractRawFields(raw, AZS_Fields(raw))
+                if fields then t = tonumber(fields.t) end
+                if not t and type(AZS_RUN) == "table" then t = tonumber(AZS_RUN.t) end
+                if not t then return end
+                if lastRunClock and t + 5 < lastRunClock then
+                    BeginNewRun(nil)
+                end
+                lastRunClock = t
+            end)
             local syncEvents = { "AZSARMOR", "AZSBAGS", "AZSVAULT", "AZSENDLOOT" }
             for i = 1, table.getn(syncEvents) do
                 AZS.On(syncEvents[i], function()
