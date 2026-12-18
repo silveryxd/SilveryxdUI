@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: BiggestCrits.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = SilveryxdUI:CreatePanel("crits", "Biggest Crits", 235, 180, {
     shown = true, scale = 1.0, snapTo = "run", point = "CENTER", relPoint = "CENTER", x = -300, y = -145
 })

@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: JewelryTracker.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = SilveryxdUI:CreatePanel("jewelry", "Jewelry Tracker", 250, 110, {
     shown = true, scale = 1.0, snapTo = "spells", point = "CENTER", relPoint = "CENTER", x = 300, y = 40
 })

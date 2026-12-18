@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: Core.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 SilveryxdUI = SilveryxdUI or {}
 SilveryxdUIDB = SilveryxdUIDB or {}
 

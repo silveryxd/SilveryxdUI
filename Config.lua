@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: Config.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 -- Config.lua — SilveryxdUI Control Panel (sidebar + categorized pages)
 local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Version")) or "1.0"
 local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon"

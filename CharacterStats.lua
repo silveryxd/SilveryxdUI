@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: CharacterStats.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = SilveryxdUI:CreatePanel("stats", "Character Stats", 235, 318, {
     shown = true, scale = 1.0, snapTo = nil, point = "CENTER", relPoint = "CENTER", x = 300, y = -150
 })

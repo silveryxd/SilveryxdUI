@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: ChatBox.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = SilveryxdUI:CreatePanel("chat", "Chat Box", 380, 210, {
     shown = true, scale = 1.0, snapTo = nil, point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 24, y = 95
 })

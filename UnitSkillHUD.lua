@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: UnitSkillHUD.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local CLASS_COLORS = {
     WARRIOR     = { 0.78, 0.61, 0.43 },
     PALADIN     = { 0.96, 0.55, 0.73 },

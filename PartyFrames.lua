@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: PartyFrames.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = SilveryxdUI:CreatePanel("party", "Party Frames", 215, 190, {
     shown = true, scale = 1.0, snapTo = nil, point = "TOPLEFT", relPoint = "TOPLEFT", x = 24, y = -205
 })

@@ -1,3 +1,11 @@
+-- Addon Name: SilveryxdUI
+-- File: BossPlates.lua
+-- Author: Silveryxd
+-- Copyright (c) 2026 Silveryxd. All rights reserved.
+--
+-- Unauthorized copying, modification, or redistribution of this file,
+-- via any medium, is strictly prohibited without express permission.
+
 local f = CreateFrame("Frame", "SilveryxdUI_BossPlatesFrame", UIParent)
 f:RegisterEvent("PLAYER_LEAVING_WORLD")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")

@@ -3,6 +3,7 @@
 ## Notes: Modular UI suite by Silveryxd.
 ## Author: Silveryxd
 ## Version: 1.0
+## Copyright: (c) 2026 Silveryxd. All rights reserved.
 ## SavedVariables: SilveryxdUIDB
 
 Core.lua
