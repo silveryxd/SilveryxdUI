@@ -309,6 +309,42 @@ function SilveryxdUI:RegisterModule(id, title, frame, defaultPos)
     table.insert(self.moduleOrder, id)
 end
 
+-- ─── Panel backdrop style (2026-12-19) ─────────────────────────────
+-- Paints one panel's backdrop from its saved style:
+--   fill alpha = panels[id].opacity (0.05 grid, default 0.85) when set,
+--                otherwise the global bgAlpha —
+--   border     = panels[id].border (default ON): (1,1,1,1) / (0,0,0,0).
+-- SetBackdropColor/BorderColor touch ONLY the backdrop textures — the frame
+-- is never SetAlpha'd, so all text, icons and bars stay 100% crisp.
+-- Exempt (they own their look): ^meter panels keep the Damage Meter page
+-- settings (meterPanelOp fill + "Window Border" toggle, re-asserted after
+-- this pass); chat owns its auto-fading chrome (ChatBox.lua OnUpdate);
+-- levelupbtn owns its gold fill/border (ApplyButtonColor, LevelUpButton.lua).
+local OWN_STYLE = { chat = true, levelupbtn = true }
+
+local function PaintPanelStyle(f, cfg, id)
+    local isMeter = string.find(tostring(id), "^meter") ~= nil
+    local a = SilveryxdUIDB.bgAlpha or 0.85
+    if isMeter and tonumber(SilveryxdUIDB.meterPanelOp) then
+        a = SilveryxdUIDB.meterPanelOp
+    end
+    if not isMeter and not OWN_STYLE[id] then
+        local pOp = tonumber(cfg.opacity)
+        if pOp then
+            if pOp < 0 then pOp = 0 end
+            if pOp > 1 then pOp = 1 end
+            pOp = math.floor(pOp / 0.05 + 0.5) * 0.05   -- snap to the 5% grid
+            a = pOp
+        end
+        if cfg.border == false then
+            f:SetBackdropBorderColor(0, 0, 0, 0)
+        else
+            f:SetBackdropBorderColor(1, 1, 1, 1)
+        end
+    end
+    f:SetBackdropColor(0.05, 0.05, 0.08, a)
+end
+
 function SilveryxdUI:ApplyPanelLayout(id)
     local mod = self.modules[id]
     local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels[id]
@@ -318,12 +354,7 @@ function SilveryxdUI:ApplyPanelLayout(id)
     if f.isDragging or f.isResizing then return end
 
     if not f.isCustomHUD then
-        local a = SilveryxdUIDB.bgAlpha or 0.85
-        -- Meter panels have their own "Panel Op" setting (Damage Meter page).
-        if string.find(tostring(id), "^meter") and tonumber(SilveryxdUIDB.meterPanelOp) then
-            a = SilveryxdUIDB.meterPanelOp
-        end
-        f:SetBackdropColor(0.05, 0.05, 0.08, a)
+        PaintPanelStyle(f, cfg, id)
     end
     if cfg.shown == false then
         f:Hide()
@@ -372,6 +403,21 @@ end
 function SilveryxdUI:RefreshAllLayouts()
     for i = 1, table.getn(self.moduleOrder) do
         self:ApplyPanelLayout(self.moduleOrder[i])
+    end
+end
+
+-- Instant style-only refresh for one panel (2026-12-19): the /sui row
+-- controls call this right after writing panels[id].border / .opacity.
+-- Re-paints the backdrop from the saved values WITHOUT re-running the full
+-- snap/drag/point layout pass.
+function SilveryxdUI:ApplyPanelStyle(id)
+    local mod = self.modules[id]
+    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels[id]
+    if not mod or not cfg then return end
+    local f = mod.frame
+    if f.isDragging or f.isResizing then return end
+    if not f.isCustomHUD then
+        PaintPanelStyle(f, cfg, id)
     end
 end
 

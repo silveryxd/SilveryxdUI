@@ -214,6 +214,59 @@ local function RecordProc(procName, delta, spellId)
     end
 end
 
+-- ─── Talent / milestone detection (auto from the game's table — no hardcoding)
+-- The game defines EVERY talent and milestone as a global:
+--   AZS_TALENT_TREES  (AzerothSurvivors\Talents\SurvivorsTalents.lua)
+-- class -> { trees }; each tree is an array where [1] is the tree header
+-- (name/icon/background) and [2..n] are talents with key + name.
+-- Build a name set from it lazily at first use, so new or renamed talents
+-- (Blood Frenzy and any future milestones) are caught automatically and a
+-- missing global (load-order edge case) just falls back to the old behavior.
+local talentNameSet  -- nil until built
+local function IsTalentName(name)
+    if talentNameSet == nil then
+        if type(AZS_TALENT_TREES) ~= "table" then return false end
+        local set = {}
+        for classKey, classTrees in pairs(AZS_TALENT_TREES) do
+            if type(classTrees) == "table" then
+                for t = 1, table.getn(classTrees) do
+                    local tree = classTrees[t]
+                    if type(tree) == "table" then
+                        for i = 2, table.getn(tree) do
+                            local talent = tree[i]
+                            if type(talent) == "table" and talent.key and talent.name then
+                                set[talent.name] = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        talentNameSet = set
+    end
+    return talentNameSet[name] == true
+end
+
+-- Talent / milestone procs seen in the combat log (e.g. Blood Frenzy's bleed)
+-- are routed into the "Talent / Jewel Procs" section instead of the top
+-- direct-spell list. Same metric as before (biggest single critical hit);
+-- the handler still marks combatLogSpells, so the AZS_METER diff cannot
+-- double-record the same name.
+local function RecordTalentProc(spellName, amount, spellId)
+    if not spellName or spellName == "" or not amount or amount <= 0 then return end
+    critMap[spellName] = nil
+    if spellId and not iconByName[spellName] then
+        local tex = ResolveIconBySpellID(tonumber(spellId))
+        if tex then iconByName[spellName] = tex end
+    end
+    local cur = procMap[spellName]
+    if not cur then
+        procMap[spellName] = { name = spellName, maxVal = amount }
+    elseif amount > cur.maxVal then
+        cur.maxVal = amount
+    end
+end
+
 local function SyncProcMeter()
     if type(AZS_METER) ~= "table" then return end
     for i = 1, table.getn(AZS_METER) do
@@ -263,9 +316,18 @@ f:SetScript("OnEvent", function(self, ev, ...)
         local spellId, spellName, _, amount, _, _, _, _, _, critical = select(9, ...)
         if spellName and amount and amount > 0 then
             combatLogSpells[spellName] = true
-            procMap[spellName] = nil
-            if critical then
-                RecordCrit(spellName, tonumber(amount), tonumber(spellId), dstName)
+            if IsTalentName(spellName) then
+                -- Talent / milestone proc (e.g. Blood Frenzy): goes into the
+                -- "Talent / Jewel Procs" section, never the top spell list.
+                -- No procMap erase here — the combat log IS its source.
+                if critical then
+                    RecordTalentProc(spellName, tonumber(amount), tonumber(spellId))
+                end
+            else
+                procMap[spellName] = nil
+                if critical then
+                    RecordCrit(spellName, tonumber(amount), tonumber(spellId), dstName)
+                end
             end
         end
     end

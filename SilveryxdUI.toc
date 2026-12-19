@@ -5,12 +5,15 @@
 ## Version: 1.0
 ## Copyright: (c) 2026 Silveryxd. All rights reserved.
 ## SavedVariables: SilveryxdUIDB
+## OptionalDeps: AzerothSurvivors, AzerothSurvivorsUI
 
 Core.lua
 SpellTracker.lua
 JewelryTracker.lua
 RunSummary.lua
+RunTracker.lua
 BiggestCrits.lua
+TalentView.lua
 CharacterStats.lua
 BossPlates.lua
 SkipJewel.lua

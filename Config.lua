@@ -11,7 +11,7 @@ local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Ver
 local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon"
 
 -- ── Dimensions ─────────────────────────────────────────────────────
-local PANEL_W   = 640
+local PANEL_W   = 825   -- widened from 640: the Modules rows gained Border + BG controls
 local PANEL_H   = 560
 local SIDEBAR_W = 140
 local CONTENT_X = SIDEBAR_W + 12
@@ -884,7 +884,7 @@ modScroll:SetPoint("BOTTOMRIGHT", modBox, "BOTTOMRIGHT", -26, 5)
 modScroll:EnableMouseWheel(true)
 
 local modContent = CreateFrame("Frame", "SilveryxdUIModScrollChild", modScroll)
-modContent:SetWidth(420)
+modContent:SetWidth(585)   -- widened from 420: the Run Tracker row carries the extra controls
 modContent:SetHeight(100)
 modScroll:SetScrollChild(modContent)
 
@@ -984,6 +984,71 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
     end)
 
     rows[visIdx] = { id = id, cb = cb, snapBtn = snapBtn, sideBtn = sideBtn, sLbl = sLbl }
+
+    -- Modules-page rows get the full width so every column lines up
+    -- vertically (meter rows keep the base 416px — their own page + settings).
+    local isModsPage = (cbPrefix == "SilveryxdUIModCB")
+    if isModsPage then
+        row:SetWidth(580)
+    end
+
+    -- Border toggle + BG (background-ONLY) opacity stepper — on EVERY
+    -- Modules-page row EXCEPT levelupbtn, which owns its gold look (Core.lua
+    -- OWN_STYLE deliberately skips it, so controls there would be dead).
+    -- The style itself lives in Core.lua (SilveryxdUI:ApplyPanelStyle); these
+    -- controls just write the DB and call it. Built HERE (file-local row
+    -- builder, NOT in UpdateConfigWindow) so the big function's upvalue
+    -- budget stays untouched.
+    if isModsPage and id ~= "levelupbtn" then
+        local bLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        bLbl:SetWidth(36); bLbl:SetPoint("LEFT", sUp, "RIGHT", 16, 0)
+        bLbl:SetText("Border")
+        ApplyCfgFont(bLbl)
+
+        local borderCB = CreateFrame("CheckButton", cbPrefix .. visIdx .. "Border", row, "UICheckButtonTemplate")
+        borderCB:SetWidth(20); borderCB:SetHeight(20)
+        borderCB:SetPoint("LEFT", bLbl, "RIGHT", 4, 0)
+        local borderTxt = getglobal(borderCB:GetName() .. "Text")
+        if borderTxt then borderTxt:SetText("") end
+        borderCB:SetScript("OnClick", function(self)
+            SilveryxdUIDB.panels[id].border = self:GetChecked() and true or false
+            if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+        end)
+
+        local gLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        gLbl:SetWidth(26); gLbl:SetPoint("LEFT", borderCB, "RIGHT", 14, 0)
+        gLbl:SetText("BG:")
+        ApplyCfgFont(gLbl)
+
+        local gDown = SilveryxdUI:CreateButton(row, 18, 20, "-")
+        gDown:SetPoint("LEFT", gLbl, "RIGHT", 2, 0)
+        gDown:SetScript("OnClick", function()
+            local c = SilveryxdUIDB.panels[id]
+            local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+            c.opacity = math.max(0.0, math.floor((op - 0.05) * 20 + 0.5) / 20)
+            if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+            SilveryxdUI:UpdateConfigWindow()
+        end)
+
+        local gVal = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        gVal:SetWidth(36); gVal:SetPoint("LEFT", gDown, "RIGHT", 2, 0); gVal:SetJustifyH("CENTER")
+        gVal:SetText("85%")
+        ApplyCfgFont(gVal)
+
+        local gUp = SilveryxdUI:CreateButton(row, 18, 20, "+")
+        gUp:SetPoint("LEFT", gVal, "RIGHT", 2, 0)
+        gUp:SetScript("OnClick", function()
+            local c = SilveryxdUIDB.panels[id]
+            local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+            c.opacity = math.min(1.0, math.floor((op + 0.05) * 20 + 0.5) / 20)
+            if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+            SilveryxdUI:UpdateConfigWindow()
+        end)
+
+        local r = rows[visIdx]
+        r.borderCB = borderCB
+        r.gVal = gVal
+    end
 end
 
 local function BuildRowsIn(ids, content, rows, onToggle, cbPrefix)
@@ -1020,6 +1085,11 @@ local function UpdateModRows(rows)
             r.snapBtn:SetText(snapLabel)
             r.sideBtn:SetText(SIDE_LABELS[pCfg.snapSide or "BOTTOM"] or "Bot")
             r.sLbl:SetText(string.format("%d%%", math.floor((pCfg.scale or 1.0) * 100 + 0.5)))
+            if r.borderCB then
+                r.borderCB:SetChecked(pCfg.border ~= false)
+                local opNow = tonumber(pCfg.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+                r.gVal:SetText(string.format("%d%%", math.floor(opNow * 100 + 0.5)))
+            end
         end
     end
 end
