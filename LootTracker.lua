@@ -653,7 +653,7 @@ function SilveryxdUI:RefreshLootTracker()
     if trophyRows > 0 then
         local lastTrophyBottom = TROPHY_TOP + (trophyRows - 1) * TROPHY_PITCH + TROPHY_SIZE
         itemTop = lastTrophyBottom + TROPHY_GAP
-        dropsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(lastTrophyBottom + 2))
+        dropsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -(lastTrophyBottom + 8))
     else
         itemTop = 26
     end

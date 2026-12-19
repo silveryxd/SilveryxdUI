@@ -159,9 +159,9 @@ local function GetPeerAbilityList(peer)
 end
 
 local function HideNativeParty()
-    local prefixes = { "AzerothSurvivorsPartyUnitButton", "AzeritePartyUnitButton", "PartyMemberFrame" }
+    local prefixes = { "AzerothSurvivorsPartyUnitButton", "AzeritePartyUnitButton", "PartyMemberFrame", "RaidPlayerFrame" }
     for p = 1, table.getn(prefixes) do
-        for i = 1, 4 do
+        for i = 1, 10 do
             local frame = getglobal(prefixes[p] .. i)
             if frame then
                 frame:SetAlpha(0)
@@ -169,6 +169,61 @@ local function HideNativeParty()
             end
         end
     end
+    local container = getglobal("CompactRaidFrameContainer")
+    if container then
+        container:SetAlpha(0)
+        if container.EnableMouse then container:EnableMouse(false) end
+    end
+    -- The game's own group frame modules (AzerothSurvivorsUI) draw groups of
+    -- 6+ (its RaidFrame25 module, on by default for 6-10). Their frames have
+    -- no global names, so reach them through the addon's module API (the same
+    -- way the game's own EditMode.lua does).
+    -- NOTE: mod.frame is only a wrapper (Raid25.lua:887-890 spawns the oUF
+    -- header via oUF:SpawnHeader and stores it as mod.frame.content). The
+    -- header is parented to PetBattleFrameHider (ouf.lua:640), NOT to
+    -- mod.frame, and the visible unit frames are its children -- fading
+    -- mod.frame alone hides nothing. The game's own GetUnitFrameOrHeader
+    -- (UnitFrame.lua:211) reads it the same way: frame.content or frame.
+    local function fade(f)
+        if f and f.SetAlpha then
+            f:SetAlpha(0)
+            if f.EnableMouse then f:EnableMouse(false) end
+        end
+    end
+    local ui = getglobal("AzerothSurvivorsUI")
+    if ui and ui.GetModule then
+        local mods = { "PartyFrames", "RaidFrame5", "RaidFrame25", "RaidFrame40" }
+        for m = 1, table.getn(mods) do
+            local ok, mod = pcall(ui.GetModule, ui, mods[m], true)
+            if ok and mod and mod.frame then
+                fade(mod.frame)
+                fade(mod.frame.content)
+            end
+        end
+    end
+end
+
+-- Warband groups of 6+ are "raid" mode in this client: the game's own code
+-- (Meter.lua, Anchors.lua, Spectate.lua) enumerates raid1..N when
+-- GetNumRaidMembers() > 0, party1..N otherwise. Mirror that exactly.
+local function MemberTokens()
+    local tokens = {}
+    local raid = 0
+    if type(GetNumRaidMembers) == "function" then
+        local ok, n = pcall(GetNumRaidMembers)
+        if ok and tonumber(n) and tonumber(n) > 0 then raid = tonumber(n) end
+    end
+    if raid > 0 then
+        for i = 1, raid do tokens[i] = "raid" .. i end
+    else
+        local party = 0
+        if type(GetNumPartyMembers) == "function" then
+            local ok, n = pcall(GetNumPartyMembers)
+            if ok and tonumber(n) and tonumber(n) > 0 then party = tonumber(n) end
+        end
+        for i = 1, party do tokens[i] = "party" .. i end
+    end
+    return tokens
 end
 
 local function CollectPartyMembers()
@@ -199,8 +254,9 @@ local function CollectPartyMembers()
         end
     end
 
-    for i = 1, 4 do
-        local u = "party" .. i
+    local tokens = MemberTokens()
+    for i = 1, table.getn(tokens) do
+        local u = tokens[i]
         if UnitExists(u) and not UnitIsUnit(u, "player") then
             local name = UnitName(u) or "?"
             local _, classTok = UnitClass(u)
@@ -286,7 +342,7 @@ soloHint:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -28)
 soloHint:SetTextColor(0.6, 0.62, 0.68)
 soloHint:SetText("Solo (No party members)")
 
-local MAX_CARDS = 4
+local MAX_CARDS = 10
 local cards = {}
 
 for i = 1, MAX_CARDS do
@@ -509,10 +565,16 @@ function SilveryxdUI:RefreshPartyFrames()
 
     if not isRealParty and previewMode then
         members = {
-            { name = "Arthas",  level = 40, class = "PALADIN", hp = 1850, maxHp = 2200, shield = 0,   leader = true, preview = true },
-            { name = "Jaina",   level = 39, class = "MAGE",    hp = 1120, maxHp = 1600, shield = 480, preview = true },
-            { name = "Valeera", level = 38, class = "ROGUE",   hp = 0,    maxHp = 1750, shield = 0,   down = true, revive = 0.65, preview = true },
-            { name = "Thrall",  level = 40, class = "SHAMAN",  hp = 1900, maxHp = 1900, shield = 650, rescuing = true, rescueShare = 0.45, preview = true },
+            { name = "Arthas",     level = 40, class = "PALADIN",     hp = 1850, maxHp = 2200, shield = 0,   leader = true, preview = true },
+            { name = "Jaina",      level = 39, class = "MAGE",        hp = 1120, maxHp = 1600, shield = 480, preview = true },
+            { name = "Valeera",    level = 38, class = "ROGUE",       hp = 0,    maxHp = 1750, shield = 0,   down = true, revive = 0.65, preview = true },
+            { name = "Thrall",     level = 40, class = "SHAMAN",      hp = 1900, maxHp = 1900, shield = 650, rescuing = true, rescueShare = 0.45, preview = true },
+            { name = "Sylvanas",   level = 41, class = "HUNTER",      hp = 2400, maxHp = 2600, shield = 0,   preview = true },
+            { name = "Uther",      level = 37, class = "PRIEST",      hp = 950,  maxHp = 1500, shield = 0,   preview = true },
+            { name = "Tyrande",    level = 40, class = "DRUID",       hp = 2100, maxHp = 2300, shield = 300, preview = true },
+            { name = "Varian",     level = 39, class = "WARRIOR",     hp = 3000, maxHp = 3100, shield = 0,   preview = true },
+            { name = "Kel'Thuzad", level = 38, class = "WARLOCK",     hp = 0,    maxHp = 1800, shield = 0,   down = true, preview = true },
+            { name = "Vereesa",    level = 36, class = "DEATHKNIGHT", hp = 1500, maxHp = 2000, shield = 0,   connected = false, preview = true },
         }
     end
 
@@ -637,6 +699,7 @@ end)
 local evFrame = CreateFrame("Frame")
 evFrame:RegisterEvent("ADDON_LOADED")
 evFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
+evFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 evFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 evFrame:RegisterEvent("UNIT_ABSORB_AMOUNT_CHANGED")
 evFrame:SetScript("OnEvent", function(self, event, arg1)
@@ -648,7 +711,7 @@ evFrame:SetScript("OnEvent", function(self, event, arg1)
         SilveryxdUI:RefreshPartyFrames()
     elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
         SilveryxdUI:RefreshPartyFrames()
-    elseif event == "PARTY_MEMBERS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
+    elseif event == "PARTY_MEMBERS_CHANGED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
         EnsurePartyDB()
         local members = CollectPartyMembers()
         if table.getn(members) > 0 and SilveryxdUIDB.panels and SilveryxdUIDB.panels.party then
