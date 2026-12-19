@@ -13,9 +13,10 @@
 -- AZS_RUN, AZS_ZONE, AZS_SCHEDULE, AZS_HEXES, AZS_KEYS, AZS_GetRunTime,
 -- AZS_NextBossProgress.
 --
--- Sections, top to bottom: header (level + live clock, zone name in gold +
--- difficulty badge), purple boss progress bar ("Boss approaches · X%") with a
--- smooth fill and a subtle glow at the fill's front, the affix/hex/key icon row
+-- Sections, top to bottom: header (level + minibosses + live clock, zone name
+-- in gold + difficulty badge, target time), purple boss progress bar
+-- ("Boss approaches · X% (m:ss)" — "Boss in m:ss" in endless) with a smooth
+-- fill and a subtle glow at the fill's front, the affix/hex/key icon row
 -- with crisp borders and countdowns, and the run's objectives (enemies slain +
 -- the boss checklist, green when dead, amber while up, muted while to come).
 -- Draggable, scalable and snap-able through SilveryxdUI's panel system.
@@ -50,7 +51,10 @@ local MAX_ICONS = 8
 -- Vertical flow, top to bottom — named slots so nothing overlaps:
 local Y_ROW1 = -10    -- row 1 top (Level + clock): 10px below the top border
 local Y_ROW2 = -28    -- row 2 top (zone + difficulty): 18px below row 1
+local Y_TARGET = -44  -- target time line top: 16px below row 2
 local Y_BAR  = -50    -- boss bar top: ~10px below row 2's text
+local TARGET_DROP = 22  -- the bar shifts this far down while the sub-header line shows (breathing room below the letters)
+local ENDLESS_PERIOD_DEF = 120 -- default fill span until the endless boss gap is measured
 local ICO_GAP = 8     -- icon row top: 8px below the bar's bottom
 local ROW_GAP = 8     -- first objective top: 8px below the icon row's bottom
 local BOT_PAD = 10    -- panel height: last row's bottom + 10px padding
@@ -59,6 +63,7 @@ local Y_MIN = 96
 local GOLD = { 1, 0.82, 0 }
 local PURPLE = { 0.62, 0.32, 0.92 }
 local AMBER = { 1, 0.60, 0.20 }
+local GOLD = { 1, 0.82, 0.28 }   -- bright gold: the next Endless boss highlight
 local GREEN = { 0.50, 0.85, 0.30 }
 local MUTED = { 0.58, 0.58, 0.64 }
 local BORDER = { 0.45, 0.55, 0.75 }
@@ -108,14 +113,21 @@ end
 -- ─── Master-switch logic — registered FIRST, before any decorative frame ────
 -- A visual call further down can never kill the stow/watch below: this block
 -- loads and runs before the header, bar, glow, icons or rows exist.
--- Ours ON: the game's "Show Run Tracker" checkbox (Settings.lua:711, CVar
--- azsSettingTracker) is turned OFF through the game's own writer —
--- AZS_SetSetting (Settings.lua:78, "the one writer, so the CVar is what every
--- reader sees") — and AZSTrackerFrame is stowed the same frame. If the box is
--- re-checked later it is turned OFF again on the next pass. Ours OFF: we never
--- touch the built-in — its own checkbox owns it.
+-- Ours ON: the game's "Show Run Tracker" checkbox (Settings.lua:711, key
+-- "tracker") AND "Show Run Bar" (Settings.lua:704, key "hud") are both turned
+-- OFF through the game's own writer — AZS_SetSetting (Settings.lua:78, "the
+-- one writer, so the CVar is what every reader sees") — and AZSTrackerFrame
+-- is stowed the same frame. The run bar (AZSHudFrame) is dimmed with alpha 0,
+-- NOT Hide: its OnUpdate drives the HUD and the end screen
+-- (Settings.lua:88) and the game's own ApplySettings re-dims it on every
+-- pass. If either box is re-checked later it is turned OFF again on the next
+-- pass. Ours OFF: we never touch the built-ins — their own checkboxes own them.
 local function BuiltinFrame()
     return getglobal("AZSTrackerFrame")
+end
+
+local function BuiltinBarFrame()
+    return getglobal("AZSHudFrame")
 end
 
 local function ForceBuiltinOff()
@@ -123,12 +135,21 @@ local function ForceBuiltinOff()
     if cfg == nil or cfg.shown == false then
         return
     end
-    if AZS_SetSetting ~= nil and AZS_Setting ~= nil and AZS_Setting("tracker") ~= false then
-        pcall(AZS_SetSetting, "tracker", false)
+    if AZS_SetSetting ~= nil and AZS_Setting ~= nil then
+        if AZS_Setting("tracker") ~= false then
+            pcall(AZS_SetSetting, "tracker", false)
+        end
+        if AZS_Setting("hud") ~= false then
+            pcall(AZS_SetSetting, "hud", false)
+        end
     end
     local bt = BuiltinFrame()
     if bt and bt:IsShown() then
         bt:Hide()
+    end
+    local bar = BuiltinBarFrame()
+    if bar and bar:IsShown() then
+        bar:SetAlpha(0)
     end
 end
 
@@ -254,6 +275,20 @@ diffText:SetTextColor(PURPLE[1], PURPLE[2], PURPLE[3])
 diffText:SetJustifyH("RIGHT")
 diffText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -EDGE, Y_ROW2)
 
+-- Row 3 (a compact sub-header line right above the boss bar — the bar shifts
+-- TARGET_DROP px down while it shows, so hiding it folds the bar back with no
+-- blank gap): Target time on the LEFT (gold while ahead, soft red once
+-- passed), Minibosses on the RIGHT (green once the goal is met, muted white
+-- while in progress). The whole line hides and collapses in endless runs.
+local targetText = f:CreateFontString(nil, "OVERLAY")
+ApplyRunFont(targetText, 11)
+targetText:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, Y_TARGET)
+
+local huntText = f:CreateFontString(nil, "OVERLAY")
+ApplyRunFont(huntText, 11)
+huntText:SetJustifyH("RIGHT")
+huntText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -EDGE, Y_TARGET)
+
 -- ─── Boss progress bar (purple, smooth fill, glow at the front) ────────────
 local barSlot = f:CreateTexture(nil, "BACKGROUND")
 barSlot:SetTexture(0.09, 0.07, 0.14, 0.95)
@@ -295,6 +330,13 @@ barText:SetPoint("BOTTOM", barOverlay, "BOTTOM")
 
 local barOn = false
 local barTarget = 0
+local endlessPeriod = 0   -- measured gap between endless bosses (0 = not measured yet)
+local endlessPrevAt = 0   -- last seen endless boss run-second (`nbat`)
+-- Endless rotation state (list/idx/nbat/wasOn/lastT), persisted into
+-- SilveryxdUIDB.endlessState (SavedVariables) so the current boss survives
+-- /reload. This local is the stand-in until SilveryxdUIDB exists and
+-- SyncEndlessBoss binds the saved state on its first pass.
+local endlessState = { list = {}, idx = 0, nbat = 0, wasOn = false, lastT = 0 }
 
 -- ─── Icon row (affixes, then hexes, then keys) ──────────────────────────────
 local icons = {}
@@ -365,17 +407,22 @@ local function GetRow(i)
 end
 
 -- ─── Layout (section flow + panel height) ───────────────────────────────────
-local function Layout(barVisible, iconsN, rowsN)
-    -- Flow, top to bottom: row 1 → row 2 (fixed above) → [boss bar] →
-    -- [icon row] → [objectives] → 10px bottom padding. Icons anchor TOPLEFT so
-    -- the first icon's left edge sits exactly at the left padding (the old
-    -- TOP-center anchor let it poke 4px past the left border).
+local function Layout(barVisible, iconsN, rowsN, row3On)
+    -- Flow, top to bottom: row 1 → row 2 (fixed above) → [sub-header line] →
+    -- [boss bar] → [icon row] → [objectives] → 10px bottom padding. Icons
+    -- anchor TOPLEFT so the first icon's left edge sits exactly at the left
+    -- padding (the old TOP-center anchor let it poke 4px past the left border).
     local y = Y_BAR
+    if row3On then
+        y = y - TARGET_DROP
+    end
     if barVisible then
-        bar:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, Y_BAR)
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, y)
+        bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -EDGE, y)
         bar:SetWidth(WIDTH - 2 * EDGE)
         barSlot:SetAllPoints(bar)
-        y = Y_BAR - BAR_H
+        y = y - BAR_H
     end
     if iconsN > 0 then
         y = y - ICO_GAP
@@ -400,6 +447,98 @@ local function Clock(seconds)
     return string.format("%d:%02d", math.floor(s / 60), math.mod(s, 60))
 end
 
+-- The next boss and the time to it, exactly as the game's own Run Bar
+-- computes it (Run.lua's NextBoss/EncoreIn):
+--  * scheduled runs: first AZS_SCHEDULE entry with state "due" and at > now
+--  * endless runs:   the withheld boss at run-second `nbat` (older servers:
+--    run-second `t + nbin`), name held back
+-- Returns name, secondsLeft, at (run-second); nils when no boss is coming.
+local function NextBossInfo(now)
+    local sched = AZS_SCHEDULE
+    if type(sched) == "table" then
+        for i = 1, table.getn(sched) do
+            local b = sched[i]
+            local at = tonumber(b and b.at)
+            if b and b.state == "due" and at and at > now then
+                return b.name, at - now, at
+            end
+        end
+    end
+    local run = AZS_RUN
+    if type(run) == "table" and (tonumber(run.endless) or 0) == 1 and run.nbs == "unknown" then
+        local wait = tonumber(run.nbin)
+        local at = tonumber(run.nbat) or (wait and wait >= 0 and ((tonumber(run.t) or 0) + wait))
+        if at then
+            return L("Boss"), math.max(0, at - now), at
+        end
+    end
+    return nil, nil, nil
+end
+
+-- The Endless rotation (Magmaw → Arcanotron → Maloriak → Atramedes → Nefarian,
+-- then repeat): which boss is coming next, as 1..N of the state's list. The
+-- ordered names are cached from AZS_SCHEDULE while the schedule is populated,
+-- so the list survives it clearing in endless mode. idx starts at 1 when
+-- endless engages and advances (wrapping to 1 after the last boss) each time
+-- AZS_RUN.nbat jumps to a later spawn time — the current boss spawned and the
+-- timer reset for the next one. A run clock that rolls back (a new run)
+-- resets the index and the tracked state. The state lives in
+-- SilveryxdUIDB.endlessState (SavedVariables) so the current boss survives
+-- /reload, bound lazily here once SilveryxdUIDB exists.
+local function SyncEndlessBoss(run, rt)
+    if type(SilveryxdUIDB) == "table" then
+        if type(SilveryxdUIDB.endlessState) ~= "table" then
+            SilveryxdUIDB.endlessState = {}
+        end
+        local st = SilveryxdUIDB.endlessState
+        if type(st.list) ~= "table" then st.list = {} end
+        if type(st.idx) ~= "number" then st.idx = 0 end
+        if type(st.nbat) ~= "number" then st.nbat = 0 end
+        if type(st.lastT) ~= "number" then st.lastT = 0 end
+        st.wasOn = (st.wasOn == true)
+        endlessState = st
+    end
+    local st = endlessState
+    if st.lastT > 0 and rt < st.lastT - 5 then
+        st.idx = 0
+        st.nbat = 0
+        st.wasOn = false
+    end
+    st.lastT = rt
+    local endlessIs = (run ~= nil) and ((tonumber(run.endless) or 0) == 1)
+    if endlessIs and not st.wasOn then
+        st.idx = 1
+        st.nbat = 0
+    end
+    st.wasOn = endlessIs
+    local sched = AZS_SCHEDULE
+    if type(sched) == "table" then
+        local n = 0
+        local names = {}
+        for i = 1, table.getn(sched) do
+            local name = sched[i] and sched[i].name
+            if name and name ~= "" then
+                n = n + 1
+                names[n] = name
+            end
+        end
+        if n > 0 then
+            st.list = names
+        end
+    end
+    local N = table.getn(st.list)
+    if endlessIs and st.idx > 0 and N > 0 then
+        local nbat = tonumber(run.nbat)
+        if nbat and nbat > st.nbat then
+            if st.nbat > 0 then
+                st.idx = math.mod(st.idx, N) + 1
+            end
+            st.nbat = nbat
+        end
+    end
+    return st.idx, (st.idx > 0 and st.list[st.idx]) or nil
+end
+
 -- Assigned to the forward-declared local above (the watch's closure captured
 -- THAT local — a fresh `local function` here would shadow it and stay nil).
 Refresh = function()
@@ -408,18 +547,60 @@ Refresh = function()
 
     levelText:SetText("Level " .. (tonumber(run and run.lvl) or 1))
     local rt = (AZS_GetRunTime and AZS_GetRunTime()) or (run and (tonumber(run.t) or 0)) or 0
+    local endlessIs = (run ~= nil) and ((tonumber(run.endless) or 0) == 1)
     -- A hub has no clock (its boss bar folds: the server lists it no boss).
     if zone and zone.hub == "1" then
         clockText:SetText("")
+    elseif endlessIs then
+        clockText:SetText(Clock(rt) .. "   ·   Endless")
     else
         clockText:SetText(Clock(rt))
     end
+    -- Which Endless boss is next: advances the rotation with the nbat jumps.
+    local nextBossIdx, nextBossName = SyncEndlessBoss(run, rt)
     zoneText:SetText((zone and (zone.zname or zone.zone)) or "")
     local diff = ""
     if zone and (tonumber(zone.dt) or 0) > 0 and zone.diff then
         diff = tostring(zone.diff)
     end
     diffText:SetText(diff)
+
+    -- Sub-header line: Target time on the LEFT (gold while ahead, soft red
+    -- once passed), Minibosses on the RIGHT (green once the goal is met).
+    -- The whole line hides — and the bar folds back up with no blank gap —
+    -- in endless runs, in the hub, or when neither value exists.
+    local targetOn = false
+    local target = tonumber(run and run.target) or 0
+    if target > 0 and not endlessIs and not (zone and zone.hub == "1") then
+        targetOn = true
+        local label = string.format(L("Target time %s"), Clock(target))
+        targetText:SetText(rt >= target and "|cffff7777" .. label .. "|r" or "|cffffd100" .. label .. "|r")
+        targetText:Show()
+    else
+        targetText:SetText("")
+        targetText:Hide()
+    end
+    local huntOn = false
+    if not endlessIs and run then
+        local hunt = tostring(run.hunt or "")
+        local c1, c2 = string.find(hunt, ",")
+        if c1 and c2 then
+            local hunted = tonumber(string.sub(hunt, 1, c1 - 1))
+            local goal = tonumber(string.sub(hunt, c1 + 1))
+            if hunted and goal and goal > 0 then
+                huntOn = true
+                local label = string.format(L("Minibosses %d/%d"), hunted, goal)
+                huntText:SetText(hunted >= goal and "|cff80df80" .. label .. "|r" or "|cffcccccc" .. label .. "|r")
+            end
+        end
+    end
+    if huntOn then
+        huntText:Show()
+    else
+        huntText:SetText("")
+        huntText:Hide()
+    end
+    local row3On = targetOn or huntOn
 
     -- The way to the next boss, from the same source the built-in reads.
     -- pcall'd: it lives in a different addon (AzerothSurvivorsUI) — a throw
@@ -431,11 +612,38 @@ Refresh = function()
             share, text = s, t
         end
     end
-    barOn = (share ~= nil)
+    -- The live countdown to that boss (same boss, both modes); in endless it
+    -- also drives the bar's fill, since no schedule share exists there.
+    local bossNow = (AZS_GetRunTime and AZS_GetRunTime()) or 0
+    local _, bossLeft, bossAt = NextBossInfo(bossNow)
+    if endlessIs and bossAt and bossAt > 0 then
+        -- Measure the gap between back-to-back endless bosses for the fill.
+        if endlessPrevAt > 0 and bossAt > endlessPrevAt then
+            local p = bossAt - endlessPrevAt
+            if p >= 30 then
+                endlessPeriod = p
+            end
+        end
+        endlessPrevAt = bossAt
+    end
+    local endBar = endlessIs and (bossLeft ~= nil and bossLeft > 0)
+    barOn = (share ~= nil) or endBar
     if barOn then
-        barTarget = math.max(0, math.min(1, share))
-        if not text then
-            text = string.format("Next boss  ·  %d%%", math.floor(barTarget * 100))
+        if share ~= nil then
+            barTarget = math.max(0, math.min(1, share))
+            if not text then
+                text = string.format("Next boss  ·  %d%%", math.floor(barTarget * 100))
+            end
+            if bossLeft and bossLeft > 0 then
+                text = text .. " (" .. Clock(bossLeft) .. ")"
+            end
+        else
+            local period = endlessPeriod
+            if period < 30 then
+                period = ENDLESS_PERIOD_DEF
+            end
+            barTarget = math.max(0, math.min(1, 1 - (bossLeft / period)))
+            text = (nextBossName or L("Boss")) .. " in " .. Clock(bossLeft)
         end
         barText:SetText(text)
         barSlot:Show()
@@ -530,27 +738,37 @@ Refresh = function()
             local done = boss.state == "dead"
             table.insert(list, {
                 text = string.format(L("%s slain  %d / 1"), boss.name or "?", done and 1 or 0),
-                state = done and "done" or (boss.state == "up" and "up" or "due")
+                state = done and "done" or (boss.state == "up" and "up" or "due"),
+                next = endlessIs and (i == nextBossIdx)
             })
         end
     end
     local rowsN = math.min(table.getn(list), MAX_ROWS)
     for i = 1, rowsN do
         local r = GetRow(i)
-        r.text:SetText(list[i].text)
         local st = list[i].state
-        local c = (st == "done") and GREEN or ((st == "up") and AMBER or MUTED)
-        r.dot:SetVertexColor(c[1], c[2], c[3])
-        local dim = (st == "done") and 1.0 or ((st == "up") and 1.0 or 0.75)
-        r.text:SetTextColor(c[1] * dim + 0.35 * (1 - dim), c[2] * dim + 0.35 * (1 - dim),
-            c[3] * dim + 0.35 * (1 - dim))
+        if list[i].next then
+            -- The next Endless boss: arrow + (Next) badge in bright gold with
+            -- a subtle gold wash, standing out from the slain green rows.
+            r.text:SetText("> " .. list[i].text .. "   (Next)")
+            r.dot:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+            r.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+            r.bg:SetTexture(GOLD[1], GOLD[2], GOLD[3], 0.14)
+        else
+            r.text:SetText(list[i].text)
+            local c = (st == "done") and GREEN or ((st == "up") and AMBER or MUTED)
+            r.dot:SetVertexColor(c[1], c[2], c[3])
+            local dim = (st == "done") and 1.0 or ((st == "up") and 1.0 or 0.75)
+            r.text:SetTextColor(c[1] * dim + 0.35 * (1 - dim), c[2] * dim + 0.35 * (1 - dim),
+                c[3] * dim + 0.35 * (1 - dim))
+        end
         r:Show()
     end
     for i = rowsN + 1, table.getn(rows) do
         rows[i]:Hide()
     end
 
-    Layout(barOn, iconsN, rowsN)
+    Layout(barOn, iconsN, rowsN, row3On)
 end
 
 -- ─── Smooth fill (the bar glides to its target; the glow rides the front) ──

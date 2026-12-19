@@ -612,6 +612,23 @@ function SilveryxdUI:RefreshPartyFrames()
     local bd = th.btnBorder or { 0.45, 0.55, 0.75 }
     local hv = th.btnHover or { 0.24, 0.30, 0.42 }
 
+    -- Saved style (the /sui Party-page Border + BG controls): the container
+    -- is painted from the same keys in Core.lua (ApplyPanelStyle), and the
+    -- cards re-assert border + fill from it on EVERY pass below — backdrop
+    -- colors only, so bars, names, shields and icons stay at 100%. Card
+    -- fill falls back to the untouched 0.92 when BG was never steppered.
+    local borderOn = true
+    local cardOp = 0.92
+    if pCfg then
+        borderOn = (pCfg.border ~= false)
+        local pOp = tonumber(pCfg.opacity)
+        if pOp then
+            if pOp < 0 then pOp = 0 end
+            if pOp > 1 then pOp = 1 end
+            cardOp = math.floor(pOp / 0.05 + 0.5) * 0.05
+        end
+    end
+
     if count == 0 then
         soloHint:Show()
         for i = 1, MAX_CARDS do
@@ -634,11 +651,14 @@ function SilveryxdUI:RefreshPartyFrames()
             c.nameText:SetTextColor(r, g, b)
             c.lvlText:SetText(m.level and m.level > 0 and ("Lv" .. m.level) or "")
 
-            if c.isHovered then
+            if not borderOn then
+                c:SetBackdropBorderColor(0, 0, 0, 0)
+            elseif c.isHovered then
                 c:SetBackdropBorderColor(math.min(1, hv[1] + 0.35), math.min(1, hv[2] + 0.35), math.min(1, hv[3] + 0.35), 1.0)
             else
                 c:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1.0)
             end
+            c:SetBackdropColor(0.06, 0.07, 0.09, cardOp)
 
             local frac = (m.maxHp > 0) and math.max(0, math.min(1, m.hp / m.maxHp)) or 0
             local pct = math.floor(frac * 100 + 0.5)
@@ -685,6 +705,20 @@ function SilveryxdUI:RefreshPartyFrames()
     end
 
     f:SetHeight(28 + count * 41 + 4)
+end
+
+-- Instant style refresh for the /sui Party-page Border + BG controls:
+-- re-paints the panel container from the saved values (Core.lua), then
+-- re-asserts the per-card border + fill through the normal refresh pass.
+-- Backdrop colors only — no frame is ever SetAlpha'd. Show/hide logic
+-- stays inside RefreshPartyFrames itself.
+function SilveryxdUI:ApplyPartyStyle()
+    if SilveryxdUI.ApplyPanelStyle then
+        SilveryxdUI:ApplyPanelStyle("party")
+    end
+    if SilveryxdUIDB then
+        SilveryxdUI:RefreshPartyFrames()
+    end
 end
 
 local origPartyApplyLayout = SilveryxdUI.ApplyPanelLayout

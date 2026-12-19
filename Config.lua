@@ -768,29 +768,61 @@ partyTipUp:SetScript("OnClick", function()
     SilveryxdUI:UpdateConfigWindow()
 end)
 
-PageHeader(pgParty, "Party Class Marks", -108)
+-- Border + BG (background-ONLY) style row — the same saved keys every panel
+-- uses (panels.party.border / .opacity), applied to the container AND each
+-- member card by PartyFrames' ApplyPartyStyle (backdrop colors only, no
+-- SetAlpha). Built at file scope, like every other party-page control, so
+-- UpdateConfigWindow's upvalue budget stays untouched.
+local partyBorderCB = MakeCheck(pgParty, "SilveryxdUIPartyBorderCB", "Border", PAD, -103)
+partyBorderCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.panels.party.border = self:GetChecked() and true or false
+    if SilveryxdUI.ApplyPartyStyle then SilveryxdUI:ApplyPartyStyle() end
+end)
 
-local pmEnableCB = MakeCheck(pgParty, "SilveryxdUIPMEnableCB", "Enable", PAD, -138)
+local partyBgLbl = MakeLabel(pgParty, "BG:", 100, -107)
+local partyBgDown = SilveryxdUI:CreateButton(pgParty, 18, 18, "-")
+partyBgDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 132, -103)
+local partyBgVal = MakeLabel(pgParty, "85%", 154, -107)
+local partyBgUp = SilveryxdUI:CreateButton(pgParty, 18, 18, "+")
+partyBgUp:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 188, -103)
+partyBgDown:SetScript("OnClick", function()
+    local c = SilveryxdUIDB.panels.party
+    local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+    c.opacity = math.max(0.0, math.floor((op - 0.05) * 20 + 0.5) / 20)
+    if SilveryxdUI.ApplyPartyStyle then SilveryxdUI:ApplyPartyStyle() end
+    SilveryxdUI:UpdateConfigWindow()
+end)
+partyBgUp:SetScript("OnClick", function()
+    local c = SilveryxdUIDB.panels.party
+    local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+    c.opacity = math.min(1.0, math.floor((op + 0.05) * 20 + 0.5) / 20)
+    if SilveryxdUI.ApplyPartyStyle then SilveryxdUI:ApplyPartyStyle() end
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+PageHeader(pgParty, "Party Class Marks", -144)
+
+local pmEnableCB = MakeCheck(pgParty, "SilveryxdUIPMEnableCB", "Enable", PAD, -174)
 pmEnableCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.partyMarks.enabled = self:GetChecked() and true or false
     if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
 end)
 
-local pmNameCB = MakeCheck(pgParty, "SilveryxdUIPMNameCB", "Names", 110, -138)
+local pmNameCB = MakeCheck(pgParty, "SilveryxdUIPMNameCB", "Names", 110, -174)
 pmNameCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.partyMarks.showName = self:GetChecked() and true or false
     if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
 end)
 
-local pmSelfCB = MakeCheck(pgParty, "SilveryxdUIPMSelfCB", "Self", 190, -138)
+local pmSelfCB = MakeCheck(pgParty, "SilveryxdUIPMSelfCB", "Self", 190, -174)
 pmSelfCB:SetScript("OnClick", function(self)
     SilveryxdUIDB.partyMarks.showSelf = self:GetChecked() and true or false
     if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
 end)
 
-local pmSizeLbl = MakeLabel(pgParty, "Sz: 40", PAD, -168)
+local pmSizeLbl = MakeLabel(pgParty, "Sz: 40", PAD, -204)
 local pmSzDown = SilveryxdUI:CreateButton(pgParty, 18, 18, "-")
-pmSzDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 66, -165)
+pmSzDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 66, -201)
 local pmSzUp = SilveryxdUI:CreateButton(pgParty, 18, 18, "+")
 pmSzUp:SetPoint("TOPLEFT", pmSzDown, "TOPRIGHT", 2, 0)
 pmSzDown:SetScript("OnClick", function()
@@ -802,9 +834,9 @@ pmSzUp:SetScript("OnClick", function()
     SilveryxdUI:UpdateConfigWindow()
 end)
 
-local pmYLbl = MakeLabel(pgParty, "Y: 42", 150, -168)
+local pmYLbl = MakeLabel(pgParty, "Y: 42", 150, -204)
 local pmYDown = SilveryxdUI:CreateButton(pgParty, 18, 18, "-")
-pmYDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 192, -165)
+pmYDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 192, -201)
 local pmYUp = SilveryxdUI:CreateButton(pgParty, 18, 18, "+")
 pmYUp:SetPoint("TOPLEFT", pmYDown, "TOPRIGHT", 2, 0)
 pmYDown:SetScript("OnClick", function()
@@ -1286,6 +1318,9 @@ local function SyncPartyPage()
         partyShowCB:SetChecked(SilveryxdUIDB.panels.party.shown ~= false)
         local partySc = tonumber(SilveryxdUIDB.panels.party.scale) or 1.0
         partyScaleLbl:SetText(string.format("%d%%", math.floor(partySc * 100 + 0.5)))
+        partyBorderCB:SetChecked(SilveryxdUIDB.panels.party.border ~= false)
+        local pPartyOp = tonumber(SilveryxdUIDB.panels.party.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+        partyBgVal:SetText(string.format("%d%%", math.floor(pPartyOp * 100 + 0.5)))
         pmEnableCB:SetChecked(SilveryxdUIDB.partyMarks.enabled ~= false)
         pmNameCB:SetChecked(SilveryxdUIDB.partyMarks.showName ~= false)
         pmSelfCB:SetChecked(SilveryxdUIDB.partyMarks.showSelf == true)
