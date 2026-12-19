@@ -24,6 +24,16 @@ local debuffsByName = {}
 local spellIconCache = {}
 local MAX_DEBUFF_ICONS = 8
 
+-- Crisp TrueType font + dark drop shadow for all nameplate text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local PLATE_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyPlateFont(fs, size)
+    if not fs then return end
+    fs:SetFont(PLATE_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local KIND_MAP = {
     elite = "elite",
     eliteLair = "elite",
@@ -587,12 +597,13 @@ local function EnsurePlateDebuffStrip(plate, bar, nameFS, icSize)
             local stackFS = ic:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
             stackFS:SetPoint("BOTTOMRIGHT", ic, "BOTTOMRIGHT", 1, 0)
             stackFS:SetJustifyH("RIGHT")
+            ApplyPlateFont(stackFS)
             ic.stack = stackFS
 
             local timeFS = ic:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             timeFS:SetPoint("TOP", ic, "TOP", 0, 1)
             timeFS:SetJustifyH("CENTER")
-            timeFS:SetShadowOffset(1, -1)
+            ApplyPlateFont(timeFS)
             ic.time = timeFS
 
             ic:Hide()
@@ -751,7 +762,7 @@ local function EnsureCleanBarStyle(plate, bar)
     local txt = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     txt:SetPoint("CENTER", holder, "CENTER", 0, 0)
     txt:SetJustifyH("CENTER")
-    txt:SetShadowOffset(1, -1)
+    ApplyPlateFont(txt)
     plate.sxdText = txt
 end
 

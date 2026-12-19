@@ -59,9 +59,21 @@ copyFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
 copyFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
 copyFrame:Hide()
 
+-- Crisp TrueType font + dark drop shadow for the Copy-Chat popup text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+-- NOTE: the main chat body font is user-configurable (Chat page "Font Size") and is intentionally NOT changed here.
+local CHAT_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyChatFont(fs, size)
+    if not fs then return end
+    fs:SetFont(CHAT_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local copyTitle = copyFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 copyTitle:SetPoint("TOPLEFT", copyFrame, "TOPLEFT", 14, -12)
 copyTitle:SetText("|cff66ccffSilveryxdUI|r  |cffaaaaaaCopy Chat (Ctrl+C)|r")
+ApplyChatFont(copyTitle, 12)
 
 local copyClose = CreateFrame("Button", nil, copyFrame, "UIPanelCloseButton")
 copyClose:SetPoint("TOPRIGHT", copyFrame, "TOPRIGHT", -4, -4)
@@ -74,6 +86,7 @@ local copyEdit = CreateFrame("EditBox", "SilveryxdUIChatCopyEdit", copyScroll)
 copyEdit:SetWidth(420); copyEdit:SetHeight(240)
 copyEdit:SetMultiLine(true); copyEdit:SetAutoFocus(false)
 copyEdit:SetFontObject("GameFontHighlightSmall")
+ApplyChatFont(copyEdit)
 copyEdit:SetScript("OnEscapePressed", function() copyFrame:Hide() end)
 copyScroll:SetScrollChild(copyEdit)
 

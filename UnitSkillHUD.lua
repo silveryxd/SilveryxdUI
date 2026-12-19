@@ -40,6 +40,68 @@ local function CleanUnitName(raw)
     return s
 end
 
+-- Compact HP formatting for long boss names: 1957501 -> "1.96M", 45231 -> "45.2K", 999 -> "999"
+local function CompactHP(v)
+    v = tonumber(v) or 0
+    if v >= 1000000 then return string.format("%.2fM", v / 1000000) end
+    if v >= 1000 then return string.format("%.1fK", v / 1000) end
+    return string.format("%d", v)
+end
+
+-- Target tier classification + color — exact same logic as BossPlates.lua:
+-- AZS_UnitKind -> NormalizeKind ("elite" | "guardian" | "boss" | trash), color from SilveryxdUIDB.plates[kind]
+local TARGET_TIER_MAP = {
+    elite = "elite", eliteLair = "elite", elitelair = "elite", rareelite = "elite",
+    rareElite = "elite", rare = "elite", miniboss = "elite", champion = "elite",
+    subboss = "elite", commander = "elite",
+    guardian = "guardian", guardianLair = "guardian", guardianlair = "guardian",
+    boss = "boss", worldboss = "boss", final = "boss", finalBoss = "boss", finalboss = "boss",
+}
+local TARGET_TRASH = {
+    [""] = true, normal = true, trash = true, minion = true, swarm = true,
+    critter = true, pet = true, totem = true, cache = true,
+    partymember = true, downedpartymember = true,
+}
+local function TargetTier(unit)
+    if not UnitExists(unit) then return nil end
+    -- 1) BOSS FIRST: skull level (UnitLevel == -1) or worldboss ALWAYS means boss/purple,
+    --    overriding the game's AZS_UnitKind (which reports the Heroic Training Dummy as elite).
+    --    Mirrors BossPlates' skull -> boss signal; must win over the elite/guardian rules below.
+    local classif = UnitClassification(unit) or "normal"
+    local lvl = UnitLevel(unit) or 0
+    if classif == "worldboss" or lvl == -1 then return "boss" end
+    -- 2) Game's own classification (AZS_UnitKind), same KIND_MAP as BossPlates.lua
+    if type(AZS_UnitKind) == "function" then
+        local low = string.lower(tostring(AZS_UnitKind(unit) or ""))
+        if TARGET_TIER_MAP[low] then return TARGET_TIER_MAP[low] end
+        if not TARGET_TRASH[low] then
+            if string.find(low, "boss") or string.find(low, "final") then return "boss" end
+            if string.find(low, "guard") then return "guardian" end
+            return "elite"
+        end
+    end
+    -- 3) Non-skull tiers via vanilla classification (rare/rareelite -> guardian, elite -> elite)
+    if classif == "rareelite" or classif == "rare" then return "guardian" end
+    if classif == "elite" then return "elite" end
+    return nil
+end
+local function TargetTierColor(unit)
+    local tier = TargetTier(unit)
+    if not tier then return nil end
+    local pCfg = SilveryxdUIDB and SilveryxdUIDB.plates
+    return (pCfg and pCfg[tier]) or { 0.68, 0.25, 0.95 }
+end
+
+-- Crisp TrueType font + dark drop shadow for all unit-frame text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local HUD_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyHUDFont(fs, size)
+    if not fs then return end
+    fs:SetFont(HUD_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local function ExtractUnitIdFromGUID(guid)
     if not guid or type(guid) ~= "string" then return nil end
     local len = string.len(guid)
@@ -109,41 +171,116 @@ local function CreateBorderedBox(parent, w, h)
     return box
 end
 
-local function CreateUnitHUD(id, title, isTarget, defaultPos)
-    local BAR_W = 165
-    local PORT_SZ = 32
-    local TOTAL_W = BAR_W + PORT_SZ - 1
+local ASSET_TEX = "Interface\\AddOns\\SilveryxdUI\\Assets\\"
 
-    local p = SilveryxdUI:CreatePanel(id, title, TOTAL_W, PORT_SZ, defaultPos)
+local function CreateUnitHUD(id, title, isTarget, defaultPos)
+    local RING_SZ = 76
+    local NAME_H = 14
+    local HP_H = 12
+    local STRIP_H = 12
+    local TOP_PAD = 18
+    local BAR_OVERLAP = 12
+    local TOTAL_W = 209
+    local TOTAL_H = RING_SZ
+
+    local p = SilveryxdUI:CreatePanel(id, title, TOTAL_W, TOTAL_H, defaultPos)
     p:SetFrameStrata("BACKGROUND")
     p:SetBackdrop(nil)
     p.title:Hide()
     p.isCustomHUD = true
 
-    local portBox = CreateBorderedBox(p, PORT_SZ, PORT_SZ)
-    local barBox = CreateBorderedBox(p, BAR_W, PORT_SZ)
-
+    -- Portrait + gold ring: plain frame (no black background), overlaps the bar left edge
+    local portBox = CreateFrame("Frame", nil, p)
+    portBox:SetWidth(RING_SZ)
+    portBox:SetHeight(RING_SZ)
+    portBox:SetFrameLevel(10)
     if isTarget then
-        barBox:SetPoint("LEFT", p, "LEFT", 0, 0)
-        portBox:SetPoint("LEFT", barBox, "RIGHT", -1, 0)
+        portBox:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
     else
-        portBox:SetPoint("LEFT", p, "LEFT", 0, 0)
-        barBox:SetPoint("LEFT", portBox, "RIGHT", -1, 0)
+        portBox:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
     end
 
+    -- Portrait fills the ring's inner circle edge-to-edge (ring inner rim = 92/128 of the box, per ring_portrait.tga)
+    local portInset = (RING_SZ - RING_SZ * (92 / 128)) / 2
     local portTex = portBox:CreateTexture(nil, "ARTWORK")
-    portTex:SetPoint("TOPLEFT", portBox, "TOPLEFT", 1, -1)
-    portTex:SetPoint("BOTTOMRIGHT", portBox, "BOTTOMRIGHT", -1, 1)
-    portTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    portTex:SetPoint("TOPLEFT", portBox, "TOPLEFT", portInset, -portInset)
+    portTex:SetPoint("BOTTOMRIGHT", portBox, "BOTTOMRIGHT", -portInset, portInset)
+
+    local ringTex = portBox:CreateTexture(nil, "OVERLAY")
+    ringTex:SetAllPoints(portBox)
+    ringTex:SetTexture(ASSET_TEX .. "ring_portrait")
+    if isTarget then
+        ringTex:SetTexCoord(1, 0, 0, 1)  -- mirror: diamond flair lands bottom-left (player ring: bottom-right)
+    end
+
+    -- Name plate strip (name + level / HP text on top)
+    local plate = CreateFrame("Frame", nil, p)
+    plate:SetHeight(NAME_H)
+    if isTarget then
+        plate:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -TOP_PAD)
+        plate:SetPoint("TOPRIGHT", portBox, "TOPLEFT", BAR_OVERLAP, -TOP_PAD)
+    else
+        plate:SetPoint("TOPLEFT", portBox, "TOPRIGHT", -BAR_OVERLAP, -TOP_PAD)
+        plate:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -TOP_PAD)
+    end
+    local plateBg = plate:CreateTexture(nil, "BACKGROUND")
+    plateBg:SetAllPoints(plate)
+    plateBg:SetTexture(ASSET_TEX .. "plate_header")
+
+    local lvlTxt = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lvlTxt:SetPoint("LEFT", plate, "LEFT", 12, 0)
+    lvlTxt:SetTextColor(0.92, 0.80, 0.45)
+    ApplyHUDFont(lvlTxt)
+    lvlTxt:SetText("")
+
+    -- No level text on the plate: the name takes the full left side (target = red, player = gold)
+    local nameTxt = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nameTxt:SetJustifyH("LEFT")
+    ApplyHUDFont(nameTxt)
+    if isTarget then
+        nameTxt:SetTextColor(1.00, 0.35, 0.35)
+    else
+        nameTxt:SetTextColor(1.00, 0.82, 0.0)
+    end
+    nameTxt:SetPoint("LEFT", plate, "LEFT", isTarget and 8 or 12, 0)
+
+    local hpTxt = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hpTxt:SetPoint("RIGHT", plate, "RIGHT", -6, 0)
+    hpTxt:SetJustifyH("RIGHT")
+    ApplyHUDFont(hpTxt)
+
+    local shieldTxt = plate:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    shieldTxt:SetPoint("BOTTOM", plate, "BOTTOM", 0, 1)
+    shieldTxt:SetTextColor(0.82, 0.92, 1.0)
+    ApplyHUDFont(shieldTxt)
+    shieldTxt:SetText("")
+
+    nameTxt:SetPoint("RIGHT", hpTxt, "LEFT", -6, 0)
+
+    -- Health bar (below the plate, beside the portrait)
+    local barTop = -(TOP_PAD + NAME_H + 2)
+    local barBox = CreateFrame("Frame", nil, p)
+    barBox:SetHeight(HP_H)
+    if isTarget then
+        barBox:SetPoint("TOPLEFT", p, "TOPLEFT", 0, barTop)
+        barBox:SetPoint("TOPRIGHT", portBox, "TOPLEFT", BAR_OVERLAP, barTop)
+    else
+        barBox:SetPoint("TOPLEFT", portBox, "TOPRIGHT", -BAR_OVERLAP, barTop)
+        barBox:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, barTop)
+    end
+    local barBg = barBox:CreateTexture(nil, "BACKGROUND")
+    barBg:SetAllPoints(barBox)
+    barBg:SetTexture(ASSET_TEX .. "bar_back", true)
 
     local hpBar = CreateFrame("StatusBar", nil, barBox)
     hpBar:SetPoint("TOPLEFT", barBox, "TOPLEFT", 1, -1)
     hpBar:SetPoint("BOTTOMRIGHT", barBox, "BOTTOMRIGHT", -1, 1)
-    hpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    hpBar:SetStatusBarColor(0.00, 0.44, 0.87)
+    hpBar:SetStatusBarTexture(ASSET_TEX .. "bar_health", true)
+    hpBar:SetStatusBarColor(1, 1, 1)
     hpBar:SetMinMaxValues(0, 100)
     hpBar:SetValue(100)
 
+    -- Absorb shield: silver segment over the bar (left-anchored, width = shield ratio)
     local shieldWrap = CreateFrame("Frame", nil, hpBar)
     shieldWrap:SetPoint("TOPLEFT", hpBar, "TOPLEFT", 0, 0)
     shieldWrap:SetPoint("BOTTOMLEFT", hpBar, "BOTTOMLEFT", 0, 0)
@@ -157,7 +294,7 @@ local function CreateUnitHUD(id, title, isTarget, defaultPos)
 
     local shieldMesh = shieldWrap:CreateTexture(nil, "OVERLAY")
     shieldMesh:SetAllPoints(shieldWrap)
-    shieldMesh:SetTexture("Interface\\Tooltips\\UI-Tooltip-Border", true)
+    shieldMesh:SetTexture(ASSET_TEX .. "bar_shield", true)
     shieldMesh:SetVertexColor(0.88, 0.92, 0.98, 0.55)
     shieldMesh:SetTexCoord(0, 8, 0, 2)
 
@@ -167,27 +304,18 @@ local function CreateUnitHUD(id, title, isTarget, defaultPos)
     shieldCap:SetPoint("BOTTOMRIGHT", shieldWrap, "BOTTOMRIGHT", 0, 0)
     shieldCap:SetTexture(0.95, 0.98, 1.0, 0.90)
 
-    local txtLayer = CreateFrame("Frame", nil, barBox)
-    txtLayer:SetAllPoints(hpBar)
-    txtLayer:SetFrameLevel(hpBar:GetFrameLevel() + 3)
-
-    local nameTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nameTxt:SetPoint("LEFT", txtLayer, "LEFT", 6, 0)
-    nameTxt:SetJustifyH("LEFT")
-    nameTxt:SetShadowOffset(1, -1)
-
-    local hpTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hpTxt:SetPoint("RIGHT", txtLayer, "RIGHT", -6, 0)
-    hpTxt:SetJustifyH("RIGHT")
-    hpTxt:SetShadowOffset(1, -1)
-
-    local shieldTxt = txtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    shieldTxt:SetPoint("BOTTOM", txtLayer, "TOP", 0, 2)
-    shieldTxt:SetTextColor(0.82, 0.92, 1.0)
-    shieldTxt:SetShadowOffset(1, -1)
-    shieldTxt:SetText("")
-
-    nameTxt:SetPoint("RIGHT", hpTxt, "LEFT", -6, 0)
+    if isTarget then
+        -- Dark metallic strip under the target health bar
+        local strip = CreateFrame("Frame", nil, p)
+        strip:SetHeight(STRIP_H)
+        local stripTop = barTop - HP_H
+        strip:SetPoint("TOPLEFT", p, "TOPLEFT", 0, stripTop)
+        strip:SetPoint("TOPRIGHT", portBox, "TOPLEFT", BAR_OVERLAP, stripTop)
+        local stripBg = strip:CreateTexture(nil, "BACKGROUND")
+        stripBg:SetAllPoints(strip)
+        stripBg:SetTexture(ASSET_TEX .. "bar_dark", true)
+        p.strip = strip
+    end
 
     if p.grip then
         p.grip:SetFrameLevel(p:GetFrameLevel() + 12)
@@ -195,7 +323,13 @@ local function CreateUnitHUD(id, title, isTarget, defaultPos)
 
     p.portBox = portBox
     p.barBox = barBox
+    p.barLeftX = isTarget and 0 or (RING_SZ - BAR_OVERLAP)
+    p.buffX = isTarget and 0 or (RING_SZ - 4)
+    p.plateTop = TOP_PAD
     p.portTex = portTex
+    p.ringTex = ringTex
+    p.plate = plate
+    p.lvlTxt = lvlTxt
     p.hpBar = hpBar
     p.shieldWrap = shieldWrap
     p.shieldBg = shieldBg
@@ -227,7 +361,7 @@ dashIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 local dashCDTxt = dashBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 dashCDTxt:SetPoint("CENTER", dashBox, "CENTER", 0, 0)
-dashCDTxt:SetShadowOffset(1, -1)
+ApplyHUDFont(dashCDTxt, 12)
 
 local MAX_DASH_DOTS = 4
 local dashDots = {}
@@ -248,15 +382,89 @@ local playerHUD = CreateUnitHUD("playerhud", "Player Frame (HUD)", false, {
     shown = true, scale = 1.0, snapTo = nil, snapSide = "BOTTOM", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 54, y = 26
 })
 
+-- Dash icon: pinned right beside the portrait ring (right edge 6px left of the ring, vertically centered).
+-- Anchored once at load; the layout hook below re-asserts the SAME anchor only when Core re-runs a
+-- layout pass (login, drag/resize of any panel), so it always lands in the identical spot and never drifts.
+local function ApplyDashStaticAnchor()
+    if not playerHUD:IsShown() then return end
+    local pt, rp = dashHUD:GetPoint(1)
+    if pt == "RIGHT" and rp == playerHUD.portBox then return end
+    dashHUD:ClearAllPoints()
+    -- The ring's visible gold edge sits ~3.6px right of the box edge (transparent padding in the 128px .tga);
+    -- -0.44 leaves a ~4px gap between the icon and the VISIBLE ring edge (matching the buff-to-bar gap)
+    dashHUD:SetPoint("RIGHT", playerHUD.portBox, "LEFT", -0.44, 0)
+end
+
+local dashLayoutHooked = false
+if SilveryxdUI and SilveryxdUI.ApplyPanelLayout then
+    local baseApplyPanelLayout = SilveryxdUI.ApplyPanelLayout
+    SilveryxdUI.ApplyPanelLayout = function(self, id)
+        if id == "dashhud" then
+            local dCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.dashhud
+            if dCfg and (type(dCfg.relPoint) ~= "string" or type(dCfg.point) ~= "string") then
+                dCfg.point = "LEFT"
+                dCfg.relPoint = "LEFT"
+                dCfg.x = 120
+                dCfg.y = 24
+            end
+            baseApplyPanelLayout(self, id)
+            ApplyDashStaticAnchor()
+        elseif id == "skillbarhud" then
+            -- Snapped RIGHT to the Player Frame: vertically centered on the bar block with a ~6px gap
+            -- (Core's default RIGHT snap bottom-aligns, which drops the bar low)
+            local sCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.skillbarhud
+            if sCfg and sCfg.snapTo == "playerhud" and (sCfg.snapSide or "") == "RIGHT" and playerHUD:IsShown() then
+                baseApplyPanelLayout(self, id)
+                local sMod = SilveryxdUI.modules.skillbarhud
+                if sMod and sMod.frame then
+                    sMod.frame:ClearAllPoints()
+                    sMod.frame:SetPoint("LEFT", playerHUD, "RIGHT", 6, 0)
+                end
+            else
+                baseApplyPanelLayout(self, id)
+            end
+        elseif id == "targethud" then
+            -- Snapped RIGHT (to the Skill Bar or the Player Frame): vertically centered on the bar block
+            -- with the same ~6px gap (Core's default RIGHT snap bottom-aligns, so the frame sat too high)
+            local tCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.targethud
+            local tSnapId = nil
+            if tCfg and (tCfg.snapSide or "") == "RIGHT" then
+                if tCfg.snapTo == "skillbarhud" and SilveryxdUI.modules.skillbarhud and SilveryxdUI.modules.skillbarhud.frame:IsShown() then
+                    tSnapId = "skillbarhud"
+                elseif tCfg.snapTo == "playerhud" and playerHUD:IsShown() then
+                    tSnapId = "playerhud"
+                end
+            end
+            baseApplyPanelLayout(self, id)
+            if tSnapId then
+                local tMod = SilveryxdUI.modules.targethud
+                local rMod = SilveryxdUI.modules[tSnapId]
+                if tMod and tMod.frame and rMod and rMod.frame then
+                    tMod.frame:ClearAllPoints()
+                    tMod.frame:SetPoint("LEFT", rMod.frame, "RIGHT", 6, 0)
+                end
+            end
+        else
+            baseApplyPanelLayout(self, id)
+        end
+    end
+    dashLayoutHooked = true
+end
+ApplyDashStaticAnchor()
+
 local XP_BAR_H = 12
-local xpBox = CreateBorderedBox(playerHUD, nil, XP_BAR_H)
+local xpBox = CreateFrame("Frame", nil, playerHUD)
+xpBox:SetHeight(XP_BAR_H)
 xpBox:SetFrameLevel(playerHUD:GetFrameLevel() + 5)
+local xpBg = xpBox:CreateTexture(nil, "BACKGROUND")
+xpBg:SetAllPoints(xpBox)
+xpBg:SetTexture(ASSET_TEX .. "bar_back", true)
 
 local xpBar = CreateFrame("StatusBar", nil, xpBox)
 xpBar:SetPoint("TOPLEFT", xpBox, "TOPLEFT", 1, -1)
 xpBar:SetPoint("BOTTOMRIGHT", xpBox, "BOTTOMRIGHT", -1, 1)
-xpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-xpBar:SetStatusBarColor(0.58, 0.24, 0.92)
+xpBar:SetStatusBarTexture(ASSET_TEX .. "bar_xp", true)
+xpBar:SetStatusBarColor(1, 1, 1)
 xpBar:SetMinMaxValues(0, 100)
 xpBar:SetValue(0)
 
@@ -266,7 +474,7 @@ xpTxtLayer:SetFrameLevel(xpBar:GetFrameLevel() + 2)
 
 local xpTxt = xpTxtLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 xpTxt:SetPoint("CENTER", xpTxtLayer, "CENTER", 0, 0)
-xpTxt:SetShadowOffset(1, -1)
+ApplyHUDFont(xpTxt)
 xpTxt:SetText("Lvl 1 • 0 / 100 (0%)")
 
 local lastPlayerXPSide = nil
@@ -283,11 +491,11 @@ function SilveryxdUI:LayoutPlayerXPBar()
     lastPlayerXPSide = side
     xpBox:ClearAllPoints()
     if side == "TOP" then
-        xpBox:SetPoint("BOTTOMLEFT", playerHUD.portBox, "TOPLEFT", 0, -1)
-        xpBox:SetPoint("BOTTOMRIGHT", playerHUD.barBox, "TOPRIGHT", 0, -1)
+        xpBox:SetPoint("BOTTOMLEFT", playerHUD, "TOPLEFT", 0, -2)
+        xpBox:SetPoint("BOTTOMRIGHT", playerHUD, "TOPRIGHT", 0, -2)
     else
-        xpBox:SetPoint("TOPLEFT", playerHUD.portBox, "BOTTOMLEFT", 0, 1)
-        xpBox:SetPoint("TOPRIGHT", playerHUD.barBox, "BOTTOMRIGHT", 0, 1)
+        xpBox:SetPoint("TOPLEFT", playerHUD.barBox, "BOTTOMLEFT", 0, 0)
+        xpBox:SetPoint("TOPRIGHT", playerHUD.barBox, "BOTTOMRIGHT", 0, 0)
     end
 end
 
@@ -317,11 +525,11 @@ for i = 1, MAX_PLY_BUFFS do
     pb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     pb.timer = pb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    pb.timer:SetShadowOffset(1, -1)
+    ApplyHUDFont(pb.timer)
 
     pb.count = pb:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     pb.count:SetPoint("BOTTOMRIGHT", pb, "BOTTOMRIGHT", 1, 0)
-    pb.count:SetShadowOffset(1, -1)
+    ApplyHUDFont(pb.count)
 
     pb:SetScript("OnEnter", function(self)
         if not self.buffName or (SilveryxdUIDB and not SilveryxdUIDB.locked) then return end
@@ -349,7 +557,8 @@ function SilveryxdUI:LayoutPlayerBuffs()
     if lastPlayerBuffKey == key then return end
     lastPlayerBuffKey = key
 
-    local topOffset = (xpOn and xpSide == "TOP") and (XP_BAR_H + 2) or 3
+    local buffY = -((playerHUD.plateTop or 18) - 6)
+    if xpOn and xpSide == "TOP" then buffY = buffY - (XP_BAR_H + 4) end
     local botOffset = (xpOn and xpSide == "BOTTOM") and -(XP_BAR_H + 2) or -3
 
     for i = 1, MAX_PLY_BUFFS do
@@ -366,7 +575,7 @@ function SilveryxdUI:LayoutPlayerBuffs()
             pb:SetPoint("LEFT", playerHUD, "RIGHT", 3 + (i - 1) * 21, 0)
             pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
         else
-            pb:SetPoint("BOTTOMLEFT", playerHUD.barBox, "TOPLEFT", (i - 1) * 21, topOffset)
+            pb:SetPoint("BOTTOMLEFT", playerHUD, "TOPLEFT", (playerHUD.buffX or 0) + (i - 1) * 21, buffY)
             pb.timer:SetPoint("BOTTOM", pb, "TOP", 0, 1)
         end
     end
@@ -386,11 +595,11 @@ for i = 1, MAX_TGT_DEBUFFS do
     db.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     db.timer = db:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    db.timer:SetShadowOffset(1, -1)
+    ApplyHUDFont(db.timer)
 
     db.count = db:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     db.count:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", 1, 0)
-    db.count:SetShadowOffset(1, -1)
+    ApplyHUDFont(db.count)
 
     db:SetScript("OnEnter", function(self)
         if not self.debuffName or (SilveryxdUIDB and not SilveryxdUIDB.locked) then return end
@@ -427,7 +636,7 @@ function SilveryxdUI:LayoutTargetDebuffs()
             db:SetPoint("LEFT", targetHUD, "RIGHT", 3 + (i - 1) * 21, 0)
             db.timer:SetPoint("BOTTOM", db, "TOP", 0, 1)
         else
-            db:SetPoint("BOTTOMLEFT", targetHUD, "TOPLEFT", (i - 1) * 21, 3)
+            db:SetPoint("BOTTOMLEFT", targetHUD, "TOPLEFT", (targetHUD.buffX or 0) + (i - 1) * 21, -((targetHUD.plateTop or 18) - 6))
             db.timer:SetPoint("BOTTOM", db, "TOP", 0, 1)
         end
     end
@@ -816,8 +1025,20 @@ local function UpdateUnitFrame(hud, now)
         local maxHp = UnitHealthMax(unit) or 1
         if maxHp <= 0 then maxHp = 1 end
         local pct = math.floor(((hp / maxHp) * 100) + 0.5)
-        local r, g, b = GetUnitBarColor(unit)
-        hud.hpBar:SetStatusBarColor(r, g, b)
+        if isTarget then
+            local tierCol = TargetTierColor(unit)
+            if tierCol then
+                -- Tier unit: plain bar + exact BossPlates tier color (green/blue/purple)
+                hud.hpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+                hud.hpBar:SetStatusBarColor(tierCol[1], tierCol[2], tierCol[3])
+            else
+                hud.hpBar:SetStatusBarTexture(ASSET_TEX .. "bar_health", true)
+                hud.hpBar:SetStatusBarColor(1, 1, 1)
+            end
+        else
+            hud.hpBar:SetStatusBarTexture(ASSET_TEX .. "bar_health", true)
+            hud.hpBar:SetStatusBarColor(1, 1, 1)
+        end
         hud.hpBar:SetMinMaxValues(0, maxHp)
         hud.hpBar:SetValue(hp)
         hud.nameTxt:SetText(CleanUnitName(UnitName(unit)) or unit)
@@ -855,12 +1076,13 @@ local function UpdateUnitFrame(hud, now)
             UpdatePlayerXPBar()
             UpdatePlayerBuffs(unlocked, now)
         else
-            hud.hpTxt:SetText(string.format("%d | %d%%", hp, pct))
+            hud.hpTxt:SetText(CompactHP(hp) .. " | " .. pct .. "%")
             UpdateTargetDebuffs(true, unlocked, now)
         end
     else
         SetPortraitTexture(hud.portTex, "player")
         local c = (SilveryxdUIDB and SilveryxdUIDB.plates and SilveryxdUIDB.plates.boss) or { 0.68, 0.25, 0.95 }
+        hud.hpBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
         hud.hpBar:SetStatusBarColor(c[1], c[2], c[3])
         hud.hpBar:SetMinMaxValues(0, 100)
         hud.hpBar:SetValue(100)
@@ -1614,11 +1836,23 @@ local hudWatcher = CreateFrame("Frame", nil, UIParent)
 local isZoning = false
 hudWatcher:RegisterEvent("PLAYER_LEAVING_WORLD")
 hudWatcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+hudWatcher:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+hudWatcher:RegisterEvent("PLAYER_TARGET_CHANGED")
+hudWatcher:RegisterEvent("UNIT_CLASSIFICATION_CHANGED")
 hudWatcher:SetScript("OnEvent", function(self, ev)
     if ev == "PLAYER_LEAVING_WORLD" then
         isZoning = true
     elseif ev == "PLAYER_ENTERING_WORLD" then
         isZoning = false
+        -- Re-apply the live portrait + full frame right after entering the world
+        UpdateUnitFrame(playerHUD, GetTime())
+        UpdateUnitFrame(targetHUD, GetTime())
+    elseif ev == "UNIT_PORTRAIT_UPDATE" then
+        -- Player portrait changed (hero select / reload / zone-in)
+        SetPortraitTexture(playerHUD.portTex, "player")
+    elseif ev == "PLAYER_TARGET_CHANGED" or ev == "UNIT_CLASSIFICATION_CHANGED" then
+        -- Re-tier the target health bar immediately (same tier logic as BossPlates)
+        UpdateUnitFrame(targetHUD, GetTime())
     end
 end)
 

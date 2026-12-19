@@ -490,9 +490,20 @@ f:SetScript("OnEnter", function(self)
 end)
 f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+-- Crisp TrueType font + dark drop shadow for all loot text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local LOOT_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyLootFont(fs, size)
+    if not fs then return end
+    fs:SetFont(LOOT_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local emptyText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 emptyText:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -28)
 emptyText:SetTextColor(0.6, 0.6, 0.65)
+ApplyLootFont(emptyText)
 emptyText:SetText("No drops yet this run")
 
 local COLS, ROWS = 5, 3
@@ -522,7 +533,7 @@ for i = 1, SLOTS do
 
     b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
-    b.count:SetShadowOffset(1, -1)
+    ApplyLootFont(b.count)
 
     b:SetScript("OnEnter", function(self) ShowLootItemTooltip(self) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -535,6 +546,7 @@ trophyLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -TROPHY_LABEL_Y)
 trophyLabel:SetPoint("RIGHT", f, "RIGHT", -10, 0)
 trophyLabel:SetJustifyH("LEFT")
 trophyLabel:SetTextColor(1.0, 0.82, 0.2)
+ApplyLootFont(trophyLabel)
 trophyLabel:Hide()
 
 local dropsLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -542,6 +554,7 @@ dropsLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -26)
 dropsLabel:SetPoint("RIGHT", f, "RIGHT", -10, 0)
 dropsLabel:SetJustifyH("LEFT")
 dropsLabel:SetTextColor(0.80, 0.80, 0.85)
+ApplyLootFont(dropsLabel)
 dropsLabel:Hide()
 
 local trophySlots = {}
@@ -562,7 +575,7 @@ for i = 1, TROPHY_MAX do
 
     b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
-    b.count:SetShadowOffset(1, -1)
+    ApplyLootFont(b.count)
 
     b:SetScript("OnEnter", function(self)
         if not self.data then return end

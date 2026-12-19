@@ -22,6 +22,15 @@ local RARITY_COLORS = {
 
 local MAX_SLOTS = 6
 local rows = {}
+-- Crisp TrueType font + dark drop shadow for all jewelry text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local JEWEL_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyJewelFont(fs, size)
+    if not fs then return end
+    fs:SetFont(JEWEL_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
 for i = 1, MAX_SLOTS do
     local row = CreateFrame("Frame", nil, f)
     row:SetHeight(19)
@@ -44,10 +53,12 @@ for i = 1, MAX_SLOTS do
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     row.name:SetPoint("RIGHT", row, "RIGHT", -56, 0)
     row.name:SetJustifyH("LEFT")
+    ApplyJewelFont(row.name)
 
     row.bonus = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.bonus:SetPoint("RIGHT", row, "RIGHT", -2, 0)
     row.bonus:SetJustifyH("RIGHT")
+    ApplyJewelFont(row.bonus)
 
     row:SetScript("OnEnter", function(self)
         if not self.itemName then return end

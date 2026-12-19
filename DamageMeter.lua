@@ -24,6 +24,16 @@ local CLASS_RGB = {
 local SOLO_FIELDS  = { "name", "dmg", "dps", "share", "proc", "spell" }
 local GROUP_FIELDS = { "name", "dmg", "dps", "share", "proc", "spell", "class" }
 
+-- Crisp TrueType font + dark drop shadow for all meter text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local METER_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyMeterFont(fs, size)
+    if not fs then return end
+    fs:SetFont(METER_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local meterData = {
     damage = {}, boss = {}, heal = {},
     gdamage = {}, gboss = {}, gheal = {},
@@ -734,6 +744,7 @@ local function CreateMeterWindow(winIdx)
     totalHeader:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -25)
     totalHeader:SetJustifyH("LEFT")
     totalHeader:SetTextColor(0.85, 0.88, 0.95)
+    ApplyMeterFont(totalHeader)
     totalHeader:SetText("Total: 0  (0/s)")
 
     f.modeBtn = modeBtn; f.scopeBtn = scopeBtn; f.winBtn = winBtn; f.totalHeader = totalHeader
@@ -764,12 +775,12 @@ local function CreateMeterWindow(winIdx)
         rankName:SetPoint("LEFT", sb, "LEFT", 4, 0)
         rankName:SetPoint("RIGHT", sb, "RIGHT", -92, 0)
         rankName:SetJustifyH("LEFT")
-        rankName:SetShadowOffset(1, -1)
+        ApplyMeterFont(rankName)
 
         local valText = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         valText:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
         valText:SetJustifyH("RIGHT")
-        valText:SetShadowOffset(1, -1)
+        ApplyMeterFont(valText)
 
         row:SetScript("OnClick", function(self)
             EnsureMeterDB()
@@ -986,6 +997,7 @@ local function BandDebugLabel(f, text)
         f.bandDebug = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         f.bandDebug:SetPoint("BOTTOMLEFT", f.headerBg, "BOTTOMLEFT", 4, -14)
         f.bandDebug:SetTextColor(1, 0.85, 0)
+        ApplyMeterFont(f.bandDebug)
     end
     f.bandDebug:SetText(text)
 end

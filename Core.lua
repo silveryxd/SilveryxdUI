@@ -128,6 +128,16 @@ end
 
 SilveryxdUI.themedButtons = {}
 
+-- Crisp TrueType font + dark drop shadow for shared UI text (button labels, panel titles).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local CORE_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyCoreFont(fs, size)
+    if not fs then return end
+    fs:SetFont(CORE_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 function SilveryxdUI:StyleButton(b)
     if not b then return end
     local th = (SilveryxdUIDB and SilveryxdUIDB.theme) or DEFAULTS.theme
@@ -167,6 +177,7 @@ function SilveryxdUI:CreateButton(parent, width, height, text)
     local lbl = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lbl:SetPoint("CENTER", b, "CENTER", 0, 0)
     lbl:SetText(text or "")
+    ApplyCoreFont(lbl)
     b.label = lbl
     b.SetText = function(self, t) self.label:SetText(t or "") end
     b.GetText = function(self) return self.label:GetText() end
@@ -488,6 +499,7 @@ function SilveryxdUI:CreatePanel(id, titleText, width, height, defaultPos)
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -8)
     title:SetText(titleText)
+    ApplyCoreFont(title)
     f.title = title
 
     self:RegisterModule(id, titleText, f, defaultPos)

@@ -10,6 +10,16 @@ local f = SilveryxdUI:CreatePanel("crits", "Biggest Crits", 235, 180, {
     shown = true, scale = 1.0, snapTo = "run", point = "CENTER", relPoint = "CENTER", x = -300, y = -145
 })
 
+-- Crisp TrueType font + dark drop shadow for all crit/proc text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local CRIT_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyCritFont(fs, size)
+    if not fs then return end
+    fs:SetFont(CRIT_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local clearBtn = SilveryxdUI:CreateButton(f, 36, 15, "Reset")
 clearBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -5)
 clearBtn:SetScript("OnClick", function()
@@ -21,6 +31,7 @@ local statStrip = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 statStrip:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -23)
 statStrip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -23)
 statStrip:SetJustifyH("LEFT")
+ApplyCritFont(statStrip)
 statStrip:SetText("|cffffd100DMG +0%|r  |cffccccccCRIT 0%|r  |cffccccccCDMG +0%|r")
 
 local hdrLine = f:CreateTexture(nil, "ARTWORK")
@@ -69,10 +80,12 @@ for i = 1, MAX_CRIT_ROWS do
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
     row.name:SetPoint("RIGHT", row, "RIGHT", -68, 0)
     row.name:SetJustifyH("LEFT")
+    ApplyCritFont(row.name)
 
     row.val = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.val:SetPoint("RIGHT", row, "RIGHT", -3, 0)
     row.val:SetJustifyH("RIGHT")
+    ApplyCritFont(row.val)
 
     AttachRowTooltip(row, false)
     row:Hide()
@@ -86,6 +99,7 @@ procDivider:Hide()
 
 local procHeader = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 procHeader:SetJustifyH("LEFT")
+ApplyCritFont(procHeader)
 procHeader:SetText("|cff66ccffTalent / Jewel Procs|r |cff888888(Max Ticks/AoE Ticks)|r")
 procHeader:Hide()
 
@@ -105,11 +119,13 @@ for i = 1, MAX_PROC_ROWS do
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
     row.name:SetPoint("RIGHT", row, "RIGHT", -68, 0)
     row.name:SetJustifyH("LEFT")
+    ApplyCritFont(row.name)
 
     row.val = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.val:SetPoint("RIGHT", row, "RIGHT", -3, 0)
     row.val:SetJustifyH("RIGHT")
     row.val:SetTextColor(0.55, 0.88, 1.0)
+    ApplyCritFont(row.val)
 
     AttachRowTooltip(row, true)
     row:Hide()

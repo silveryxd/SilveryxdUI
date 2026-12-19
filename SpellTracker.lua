@@ -18,6 +18,16 @@ local COL_DEFS = {
     { key = "tgt", label = "|cffff8c66Targets|r", width = 44 },
 }
 
+-- Crisp TrueType font + dark drop shadow for all spell-tracker text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local SPELL_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplySpellFont(fs, size)
+    if not fs then return end
+    fs:SetFont(SPELL_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local headers = {}
 for i = 1, table.getn(COL_DEFS) do
     local def = COL_DEFS[i]
@@ -25,6 +35,7 @@ for i = 1, table.getn(COL_DEFS) do
     h:SetWidth(def.width)
     h:SetJustifyH("RIGHT")
     h:SetText(def.label)
+    ApplySpellFont(h)
     headers[def.key] = h
 end
 
@@ -80,6 +91,7 @@ ringBadge:SetBackdropBorderColor(0.65, 0.55, 0.95, 0.90)
 
 local ringLabel = ringBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 ringLabel:SetPoint("CENTER", ringBadge, "CENTER", 0, 0)
+ApplySpellFont(ringLabel)
 
 local function GetPlayerScreenCenter()
     return 0, -22
@@ -288,7 +300,7 @@ for i = 1, 12 do
     row.highlight:SetBlendMode("ADD")
 
     row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetWidth(16); row.icon:SetHeight(16); row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0); row.name:SetWidth(135); row.name:SetJustifyH("LEFT")
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0); row.name:SetWidth(135); row.name:SetJustifyH("LEFT"); ApplySpellFont(row.name)
 
     row.cols = {}
     for j = 1, table.getn(COL_DEFS) do
@@ -296,6 +308,7 @@ for i = 1, 12 do
         local fs = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         fs:SetWidth(def.width)
         fs:SetJustifyH("RIGHT")
+        ApplySpellFont(fs)
         row.cols[def.key] = fs
     end
 

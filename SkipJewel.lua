@@ -24,6 +24,9 @@ offRunCB:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
 local offRunTxt = getglobal(offRunCB:GetName() .. "Text")
 offRunTxt:SetFontObject("GameFontHighlightSmall")
 offRunTxt:SetText("Off on new run")
+-- Crisp TrueType font for the "Off on new run" label (Segoe UI Semibold). FONT-ONLY, top-level:
+-- no new locals are captured by the sync functions below, so no upvalues are added to them.
+offRunTxt:SetFont("Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf", 11, "")
 
 local isApplying = false
 local userToggledThisZone = false

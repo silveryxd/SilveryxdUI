@@ -27,6 +27,15 @@ local ROW_DEFS = {
 }
 
 local rows = {}
+-- Crisp TrueType font + dark drop shadow for all stat text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local RUN_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyRunFont(fs, size)
+    if not fs then return end
+    fs:SetFont(RUN_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
 for i = 1, table.getn(ROW_DEFS) do
     local def = ROW_DEFS[i]
     local row = CreateFrame("Frame", nil, f)
@@ -40,9 +49,11 @@ for i = 1, table.getn(ROW_DEFS) do
 
     local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lbl:SetPoint("LEFT", row, "LEFT", 2, 0); lbl:SetText(def.label); lbl:SetTextColor(def.r, def.g, def.b)
+    ApplyRunFont(lbl)
 
     local val = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     val:SetPoint("RIGHT", row, "RIGHT", -2, 0); val:SetJustifyH("RIGHT"); val:SetTextColor(def.vr, def.vg, def.vb); val:SetText("0")
+    ApplyRunFont(val)
 
     rows[def.key] = val
 end

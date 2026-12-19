@@ -25,6 +25,16 @@ local DEFAULT_STATS = {
     { name = "Max Health",       enabled = false, prio = 3 },
 }
 
+-- Crisp TrueType font + dark drop shadow for all Pick Helper text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local PH_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyPHFont(fs, size)
+    if not fs then return end
+    fs:SetFont(PH_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local RARITY_NAMES = {
     [1] = "Common",
     [2] = "Uncommon",
@@ -501,6 +511,7 @@ badgeBg:SetTexture(0.05, 0.12, 0.10, 0.92)
 local badgeTxt = highlightFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 badgeTxt:SetPoint("CENTER", badgeBg, "CENTER", 0, 0)
 badgeTxt:SetText("|cff33ff66PRIO PICK [Press 1]|r")
+ApplyPHFont(badgeTxt)
 
 local pulseTime = 0
 highlightFrame:SetScript("OnUpdate", function(self, elapsed)
@@ -884,6 +895,7 @@ ui:Hide()
 local title = ui:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 title:SetPoint("TOPLEFT", ui, "TOPLEFT", 14, -12)
 title:SetText("|cff66ccffSilveryxdUI|r  |cffaaaaaaPick Helper Checklist|r")
+ApplyPHFont(title, 15)
 
 local closeBtn = CreateFrame("Button", nil, ui, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", ui, "TOPRIGHT", -4, -4)
@@ -927,6 +939,7 @@ colorTex:SetTexture(1, 1, 1, 1)
 local colorLbl = ui:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 colorLbl:SetPoint("LEFT", colorBtn, "RIGHT", 6, 0)
 colorLbl:SetText("Border Color")
+ApplyPHFont(colorLbl)
 
 local function SyncVisualControlsState()
     PH_EnsureDB()
@@ -1076,6 +1089,7 @@ end)
 local searchLbl = ui:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 searchLbl:SetPoint("TOPLEFT", ui, "TOPLEFT", 16, -158)
 searchLbl:SetText("Search:")
+ApplyPHFont(searchLbl)
 
 local searchBox = CreateFrame("EditBox", "SilveryxdUIPHSearchBox", ui, "InputBoxTemplate")
 searchBox:SetWidth(315); searchBox:SetHeight(20)
@@ -1159,6 +1173,7 @@ for i = 1, VISIBLE_ROWS do
     nameLbl:SetPoint("LEFT", prioBtn, "RIGHT", 6, 0)
     nameLbl:SetPoint("RIGHT", r, "RIGHT", -90, 0)
     nameLbl:SetJustifyH("LEFT")
+    ApplyPHFont(nameLbl)
 
     local delBtn = SilveryxdUI:CreateButton(r, 20, 18, "x")
     delBtn:SetPoint("RIGHT", r, "RIGHT", -2, 0)

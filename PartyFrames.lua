@@ -337,9 +337,20 @@ pingBtn:HookScript("OnEnter", function(self)
 end)
 pingBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
+-- Crisp TrueType font + dark drop shadow for all party-frame text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local PARTY_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyPartyFont(fs, size)
+    if not fs then return end
+    fs:SetFont(PARTY_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local soloHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 soloHint:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -28)
 soloHint:SetTextColor(0.6, 0.62, 0.68)
+ApplyPartyFont(soloHint)
 soloHint:SetText("Solo (No party members)")
 
 local MAX_CARDS = 10
@@ -373,12 +384,13 @@ for i = 1, MAX_CARDS do
     nameText:SetPoint("TOPLEFT", c, "TOPLEFT", 6, -4)
     nameText:SetPoint("TOPRIGHT", c, "TOPRIGHT", -34, -4)
     nameText:SetJustifyH("LEFT")
-    nameText:SetShadowOffset(1, -1)
+    ApplyPartyFont(nameText)
 
     local lvlText = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lvlText:SetPoint("TOPRIGHT", c, "TOPRIGHT", -6, -4)
     lvlText:SetJustifyH("RIGHT")
     lvlText:SetTextColor(0.75, 0.78, 0.85)
+    ApplyPartyFont(lvlText)
 
     local barBg = c:CreateTexture(nil, "BACKGROUND")
     barBg:SetPoint("TOPLEFT", c, "TOPLEFT", 5, -18)
@@ -409,7 +421,7 @@ for i = 1, MAX_CARDS do
 
     local hpLabel = textHolder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hpLabel:SetPoint("CENTER", textHolder, "CENTER", 0, 0)
-    hpLabel:SetShadowOffset(1, -1)
+    ApplyPartyFont(hpLabel)
 
     c:SetScript("OnClick", function(self)
         local m = self.member

@@ -20,9 +20,19 @@ SilveryxdUI.ApplyPanelLayout = function(self, id)
     end
 end
 
+-- Crisp TrueType font + dark drop shadow for all player-bar text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local PB_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyPBFont(fs, size)
+    if not fs then return end
+    fs:SetFont(PB_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local hpText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 hpText:SetPoint("TOP", f, "TOP", 0, -2)
-hpText:SetShadowOffset(1, -1)
+ApplyPBFont(hpText)
 hpText:SetText("0 / 0 (100%)")
 
 local barWrap = CreateFrame("Frame", nil, f)
@@ -55,11 +65,11 @@ sprintIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 local sprintCDText = sprintBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 sprintCDText:SetPoint("CENTER", sprintBox, "CENTER", 0, 0)
-sprintCDText:SetShadowOffset(1, -1)
+ApplyPBFont(sprintCDText)
 
 local sprintChargesText = sprintBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 sprintChargesText:SetPoint("BOTTOMRIGHT", sprintBox, "BOTTOMRIGHT", 1, -1)
-sprintChargesText:SetShadowOffset(1, -1)
+ApplyPBFont(sprintChargesText)
 
 sprintBox:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -92,7 +102,7 @@ shieldBar:Hide()
 
 local shieldText = shieldBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 shieldText:SetPoint("CENTER", barWrap, "CENTER", 0, 0)
-shieldText:SetShadowOffset(1, -1)
+ApplyPBFont(shieldText)
 shieldText:SetText("")
 
 local MAX_BUFFS = 8
@@ -113,7 +123,7 @@ for i = 1, MAX_BUFFS do
 
     b.timer = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.timer:SetPoint("TOP", b, "BOTTOM", 0, -1)
-    b.timer:SetShadowOffset(1, -1)
+    ApplyPBFont(b.timer)
 
     b:SetScript("OnEnter", function(self)
         if not self.buffIdx then return end

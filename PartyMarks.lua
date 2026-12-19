@@ -21,6 +21,16 @@ local CLASS_ICON_TCOORDS = {
     DEMONHUNTER = { 0.75, 1.00, 0.50, 0.75 },
 }
 
+-- Crisp TrueType font + dark drop shadow for the mark name label (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local MARK_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyMarkFont(fs, size)
+    if not fs then return end
+    fs:SetFont(MARK_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 local CLASS_COLORS = {
     WARRIOR     = { 0.78, 0.61, 0.43 },
     PALADIN     = { 0.96, 0.55, 0.73 },
@@ -131,7 +141,7 @@ local function BuildBadgeFrame()
     local lbl = mf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lbl:SetPoint("TOP", mf, "BOTTOM", 0, -2)
     lbl:SetJustifyH("CENTER")
-    lbl:SetShadowOffset(1, -1)
+    ApplyMarkFont(lbl)
     mf.label = lbl
 
     mf:Hide()

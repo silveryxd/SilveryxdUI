@@ -23,9 +23,19 @@ btn:SetBackdrop({
 btn:RegisterForDrag("LeftButton")
 btn:RegisterForClicks("LeftButtonUp")
 
+-- Crisp TrueType font for the Level-Up label (Segoe UI Semibold).
+-- NOTE: only the FONT is set here. The label's shadow is dynamic (ApplyButtonColor below
+-- picks (0,0) on light bg / (1,-1) on dark bg based on luminance), so we do NOT override it.
+local LVL_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyLvlFont(fs, size)
+    if not fs then return end
+    fs:SetFont(LVL_FONT, size or 12, "")
+end
+
 local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 lbl:SetPoint("CENTER", btn, "CENTER", 0, 0)
 lbl:SetText("Level-Up (0)")
+ApplyLvlFont(lbl, 12)
 btn.label = lbl
 
 local function GetOpenLevelsKeybind()

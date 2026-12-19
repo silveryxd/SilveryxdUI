@@ -44,10 +44,21 @@ cfgGrip:SetPoint("BOTTOMRIGHT", cfgFrame, "BOTTOMRIGHT", -3, 3)
 local closeBtn = CreateFrame("Button", nil, cfgFrame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", cfgFrame, "TOPRIGHT", -4, -4)
 
+-- Crisp TrueType font + dark drop shadow for all config-window text (Segoe UI Semibold).
+-- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
+local CFG_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
+local function ApplyCfgFont(fs, size)
+    if not fs then return end
+    fs:SetFont(CFG_FONT, size or 11, "")
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+end
+
 -- ── Title ──────────────────────────────────────────────────────────
 local hdr = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 hdr:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 14, -10)
 hdr:SetText("|cff66ccffSilveryxdUI|r")
+ApplyCfgFont(hdr, 15)
 
 local hdrIcon = cfgFrame:CreateTexture(nil, "OVERLAY")
 hdrIcon:SetWidth(22); hdrIcon:SetHeight(22)
@@ -57,6 +68,7 @@ hdrIcon:SetTexture("Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon.tga")
 local hdrVer = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 hdrVer:SetPoint("BOTTOMLEFT", cfgFrame, "BOTTOMLEFT", 14, 6)
 hdrVer:SetText("|cff88ddffv" .. ADDON_VERSION .. "|r")
+ApplyCfgFont(hdrVer)
 
 -- ── Opacity slider (top-right) ─────────────────────────────────────
 local cfgAlphaSlider = CreateFrame("Slider", "SilveryxdUICfgAlphaSlider", cfgFrame, "OptionsSliderTemplate")
@@ -134,6 +146,7 @@ local function PageHeader(parent, text, y)
     local f = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y)
     f:SetText(text)
+    ApplyCfgFont(f, 12)
     return f
 end
 
@@ -144,6 +157,7 @@ local function MakeCheck(parent, name, label, x, y)
     local txt = getglobal(cb:GetName() .. "Text")
     txt:SetFontObject("GameFontHighlightSmall")
     txt:SetText(label)
+    ApplyCfgFont(txt)
     return cb
 end
 
@@ -151,6 +165,7 @@ local function MakeLabel(parent, text, x, y)
     local f = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     f:SetText(text)
+    ApplyCfgFont(f)
     return f
 end
 
@@ -184,6 +199,7 @@ end
 local sidebarTitle = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 sidebarTitle:SetPoint("TOPLEFT", cfgFrame, "TOPLEFT", 12, -38)
 sidebarTitle:SetText("|cff888888SETTINGS|r")
+ApplyCfgFont(sidebarTitle)
 
 for i = 1, table.getn(CATEGORIES) do
     local cat = CATEGORIES[i]
@@ -207,6 +223,7 @@ for i = 1, table.getn(CATEGORIES) do
     local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     txt:SetPoint("LEFT", btn, "LEFT", 14, 0)
     txt:SetText(cat.label)
+    ApplyCfgFont(txt)
 
     btn._bg = bg
     btn._accent = accent
@@ -369,6 +386,7 @@ for i = 1, table.getn(SWATCH_DEFS) do
     local lbl = pgName:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lbl:SetPoint("LEFT", btn, "RIGHT", 6, 0)
     lbl:SetText(sd.label)
+    ApplyCfgFont(lbl)
     swatches[sd.group .. "_" .. sd.key] = tex
 end
 
@@ -561,6 +579,7 @@ for hIdx = 1, 4 do
         local hSLbl = pgHud:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         hSLbl:SetWidth(36); hSLbl:SetPoint("TOPLEFT", hSDown, "TOPRIGHT", 2, -4); hSLbl:SetJustifyH("CENTER")
         hSLbl:SetText("100%")
+        ApplyCfgFont(hSLbl)
 
         local hSUp = SilveryxdUI:CreateButton(pgHud, 18, 20, "+")
         hSUp:SetPoint("TOPLEFT", hSDown, "TOPRIGHT", 40, 0)
@@ -954,6 +973,7 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
 
     local sLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sLbl:SetWidth(36); sLbl:SetPoint("LEFT", sDown, "RIGHT", 2, 0); sLbl:SetJustifyH("CENTER")
+    ApplyCfgFont(sLbl)
 
     local sUp = SilveryxdUI:CreateButton(row, 18, 20, "+")
     sUp:SetPoint("LEFT", sLbl, "RIGHT", 2, 0)
