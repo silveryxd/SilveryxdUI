@@ -1025,13 +1025,14 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
     end
 
     -- Border toggle + BG (background-ONLY) opacity stepper — on EVERY
-    -- Modules-page row EXCEPT levelupbtn, which owns its gold look (Core.lua
-    -- OWN_STYLE deliberately skips it, so controls there would be dead).
-    -- The style itself lives in Core.lua (SilveryxdUI:ApplyPanelStyle); these
-    -- controls just write the DB and call it. Built HERE (file-local row
-    -- builder, NOT in UpdateConfigWindow) so the big function's upvalue
-    -- budget stays untouched.
-    if isModsPage and id ~= "levelupbtn" then
+    -- Modules-page row EXCEPT minimap, which owns its look (Core.lua
+    -- OWN_STYLE skips it, Minimap.lua applies it) and keeps ONLY the
+    -- Border checkbox. (Level-Up's BG stepper is real too, unlike
+    -- minimap's would-be one: it drives the dark container ring behind
+    -- the gold button — LevelUpButton.lua, NOT the gold fill.) Built
+    -- HERE (file-local row builder, NOT in UpdateConfigWindow) so the
+    -- big function's upvalue budget stays untouched.
+    if isModsPage then
         local bLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         bLbl:SetWidth(36); bLbl:SetPoint("LEFT", sUp, "RIGHT", 16, 0)
         bLbl:SetText("Border")
@@ -1051,13 +1052,18 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
             if id == "minimap" and SilveryxdUI.ApplyMinimap then
                 SilveryxdUI:ApplyMinimap()
             end
+            -- levelupbtn owns its gold look (Core.lua OWN_STYLE skips it),
+            -- so route the apply through its own refresh.
+            if id == "levelupbtn" and SilveryxdUI.RefreshLevelUpButton then
+                SilveryxdUI:RefreshLevelUpButton()
+            end
         end)
 
         -- Minimap owns its look (Core.lua OWN_STYLE deliberately skips
-        -- it), so its BG opacity stepper would be dead — leave the row
-        -- with ONLY the Border checkbox (it drives the minimap border in
-        -- Minimap.lua via panels.minimap.border), same treatment as the
-        -- levelupbtn exclusion.
+        -- it, Minimap.lua applies it), so its BG opacity stepper would
+        -- be dead — leave the row with ONLY the Border checkbox (it
+        -- drives the minimap border in Minimap.lua via
+        -- panels.minimap.border).
         if id ~= "minimap" then
             local gLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             gLbl:SetWidth(26); gLbl:SetPoint("LEFT", borderCB, "RIGHT", 14, 0)
@@ -1071,6 +1077,9 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
                 local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
                 c.opacity = math.max(0.0, math.floor((op - 0.05) * 20 + 0.5) / 20)
                 if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+                if id == "levelupbtn" and SilveryxdUI.RefreshLevelUpButton then
+                    SilveryxdUI:RefreshLevelUpButton()
+                end
                 SilveryxdUI:UpdateConfigWindow()
             end)
 
@@ -1086,6 +1095,9 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
                 local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
                 c.opacity = math.min(1.0, math.floor((op + 0.05) * 20 + 0.5) / 20)
                 if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+                if id == "levelupbtn" and SilveryxdUI.RefreshLevelUpButton then
+                    SilveryxdUI:RefreshLevelUpButton()
+                end
                 SilveryxdUI:UpdateConfigWindow()
             end)
 

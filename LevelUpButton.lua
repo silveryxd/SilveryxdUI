@@ -52,12 +52,35 @@ end
 local function ApplyButtonColor(isHover)
     local c = (SilveryxdUIDB and SilveryxdUIDB.levelUpBtn and SilveryxdUIDB.levelUpBtn.color) or { 0.95, 0.72, 0.10 }
     local r, g, b = c[1] or 0.95, c[2] or 0.72, c[3] or 0.10
+    -- /sui row controls for this panel:
+    --  * Border checkbox = the WHOLE frame on/off: the container's edge
+    --    line + the button's own edge line (and the dark ring when OFF).
+    --  * BG opacity = the container's DARK BACKGROUND alpha only — the
+    --    gold fill itself is ALWAYS solid 100% (2026-12-20: an opacity
+    --    tied to the gold tinted it over the zone background — user
+    --    rejected; the control was then re-added aimed at the dark
+    --    container ring instead).
+    local pCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.levelupbtn
+    local borderOn = true
+    if pCfg then borderOn = (pCfg.border ~= false) end
+    local bgA = (pCfg and tonumber(pCfg.opacity)) or (SilveryxdUIDB and SilveryxdUIDB.bgAlpha) or 0.85
     if isHover then
-        btn:SetBackdropColor(math.min(1, r * 1.15 + 0.08), math.min(1, g * 1.15 + 0.08), math.min(1, b * 1.15 + 0.08), 0.98)
-        btn:SetBackdropBorderColor(1.0, 0.95, 0.65, 1.0)
+        btn:SetBackdropColor(math.min(1, r * 1.15 + 0.08), math.min(1, g * 1.15 + 0.08), math.min(1, b * 1.15 + 0.08), 1.0)
     else
-        btn:SetBackdropColor(r, g, b, 0.95)
-        btn:SetBackdropBorderColor(math.min(1, r * 1.2 + 0.15), math.min(1, g * 1.2 + 0.15), math.min(1, b * 1.2 + 0.15), 1.0)
+        btn:SetBackdropColor(r, g, b, 1.0)
+    end
+    if borderOn then
+        if isHover then
+            btn:SetBackdropBorderColor(1.0, 0.95, 0.65, 1.0)
+        else
+            btn:SetBackdropBorderColor(math.min(1, r * 1.2 + 0.15), math.min(1, g * 1.2 + 0.15), math.min(1, b * 1.2 + 0.15), 1.0)
+        end
+        f:SetBackdropColor(0.05, 0.05, 0.08, bgA)
+        f:SetBackdropBorderColor(1, 1, 1, 1)
+    else
+        btn:SetBackdropBorderColor(0, 0, 0, 0)
+        f:SetBackdropColor(0, 0, 0, 0)
+        f:SetBackdropBorderColor(0, 0, 0, 0)
     end
     local lum = (0.299 * r) + (0.587 * g) + (0.114 * b)
     if lum > 0.62 then
