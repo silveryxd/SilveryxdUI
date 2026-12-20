@@ -60,7 +60,7 @@ rngFill:SetBlendMode("ADD")
 rngFill:SetVertexColor(0.28, 0.78, 1.0, 0.18)
 rngFill:Hide()
 
-local NUM_SEGS = 144
+local NUM_SEGS = 72
 local aoeRim, rngRim = {}, {}
 for i = 1, NUM_SEGS do
     local ad = ringHolder:CreateTexture(nil, "ARTWORK")
@@ -93,52 +93,91 @@ local ringLabel = ringBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightS
 ringLabel:SetPoint("CENTER", ringBadge, "CENTER", 0, 0)
 ApplySpellFont(ringLabel)
 
-local function GetPlayerScreenCenter()
-    return 0, -22
-end
+-- True 3D range ring (2026-12-20): each dot is placed on the REAL ground around the
+-- player via the client's own camera projection (AZS_WorldToScreen), so the ring reads
+-- correctly from ANY camera angle and follows the character — the same technique the game
+-- uses for its chest tags / pings / portal arrows. World units are yards (game convention,
+-- see Chests.lua ground-distance math), so the spell's "yd" radius is used directly as the
+-- world offset. Re-projected while shown (OnUpdate throttled) so it tracks player + camera.
+local ringActive = false
+local ringUpdateAcc = 0
+local RING_DT = 0.04
+local ringRadiusAoe = 0
+local ringRadiusRng = 0
 
-local function ProjectGroundPoint(ang, rYards, pxPerYd, centerX, centerY)
-    local tilt = 0.80
-    local persp = 0.004
-    local sinA = math.sin(ang)
-    local cosA = math.cos(ang)
-    local depthScale = 1.0 - (sinA * rYards * persp)
-    local x = centerX + (cosA * rYards * pxPerYd * depthScale)
-    local y = centerY + (sinA * rYards * pxPerYd * tilt * depthScale)
-    return x, y
-end
-
-local function LayoutDiscAndRim(fillTex, rimDots, rYards, pxPerYd, centerX, centerY)
-    local _, topY = ProjectGroundPoint(math.pi * 0.5, rYards, pxPerYd, centerX, centerY)
-    local _, botY = ProjectGroundPoint(math.pi * 1.5, rYards, pxPerYd, centerX, centerY)
-    local midY = (topY + botY) * 0.5
-    local rx = rYards * pxPerYd
-    local ry = (topY - botY) * 0.5
-
-    fillTex:ClearAllPoints()
-    fillTex:SetPoint("CENTER", ringHolder, "CENTER", centerX, midY)
-    fillTex:SetWidth(rx * 2)
-    fillTex:SetHeight(ry * 2)
-    fillTex:Show()
-
-    local step = (2 * math.pi) / NUM_SEGS
-    for i = 1, NUM_SEGS do
-        local ang = (i - 1) * step
-        local x, y = ProjectGroundPoint(ang, rYards, pxPerYd, centerX, centerY)
-        local d = rimDots[i]
-        d:ClearAllPoints()
-        d:SetPoint("CENTER", ringHolder, "CENTER", x, y)
-        d:Show()
+local function GetPlayerWorldPos()
+    -- Match the game's own HeroAt() (Passage.lua/Chests.lua): the client's own place is the
+    -- authoritative x, y AND z; only fall back to the server's px/py (no height) if unavailable.
+    if type(AZS_UnitWorldPosition) == "function" then
+        local x, y, z = AZS_UnitWorldPosition("player")
+        if tonumber(x) and tonumber(y) then
+            return tonumber(x), tonumber(y), (tonumber(z) or 0)
+        end
     end
-    return botY
+    return (tonumber(AZS_RUN and AZS_RUN.px) or nil), (tonumber(AZS_RUN and AZS_RUN.py) or nil), 0
+end
+
+local function ProjectRing(rimDots, radiusYd, px, py, pz)
+    local w2s = AZS_WorldToScreen
+    if type(w2s) ~= "function" then return end
+    local n = table.getn(rimDots)
+    if n == 0 then return end
+    local step = (2 * math.pi) / n
+    for i = 1, n do
+        local ang = (i - 1) * step
+        local wx = px + math.cos(ang) * radiusYd
+        local wy = py + math.sin(ang) * radiusYd
+        local sx, sy = w2s(wx, wy, pz)
+        local d = rimDots[i]
+        if sx and sy then
+            d:ClearAllPoints()
+            d:SetPoint("CENTER", ringHolder, "BOTTOMLEFT", sx, sy)
+            d:Show()
+        elseif d:IsShown() then
+            d:Hide()
+        end
+    end
+end
+
+local function PlaceBadge(px, py, pz)
+    local w2s = AZS_WorldToScreen
+    if type(w2s) ~= "function" then return end
+    local bx, by = w2s(px, py, pz)
+    if bx and by then
+        ringBadge:ClearAllPoints()
+        ringBadge:SetPoint("TOP", ringHolder, "BOTTOMLEFT", bx, by - 6)
+    end
 end
 
 local function HideRangeRing()
+    ringActive = false
+    ringHolder:SetScript("OnUpdate", nil)
     ringHolder:Hide()
+    for i = 1, table.getn(aoeRim) do aoeRim[i]:Hide() end
+    for i = 1, table.getn(rngRim) do rngRim[i]:Hide() end
+    aoeFill:Hide()
+    rngFill:Hide()
 end
 
 function SilveryxdUI:HideSpellRangeRing()
     HideRangeRing()
+end
+
+local function RingOnUpdate(self, elapsed)
+    ringUpdateAcc = ringUpdateAcc + (elapsed or 0.03)
+    if ringUpdateAcc < RING_DT then return end
+    ringUpdateAcc = 0
+    -- Same guard the game's own projection users (Chests.lua) apply: only project while
+    -- the world is actually live, or the transition camera returns garbage screen points.
+    if not (AZS_RUN and AZS_RUN.ph == "playing") then return end
+    local px, py, pz = GetPlayerWorldPos()
+    if not px or not py then
+        HideRangeRing()
+        return
+    end
+    if ringRadiusAoe > 0 then ProjectRing(aoeRim, ringRadiusAoe, px, py, pz) end
+    if ringRadiusRng > 0 then ProjectRing(rngRim, ringRadiusRng, px, py, pz) end
+    PlaceBadge(px, py, pz)
 end
 
 local function ShowRangeRing(spellName, aoeYd, rngYd)
@@ -156,38 +195,25 @@ local function ShowRangeRing(spellName, aoeYd, rngYd)
     end
 
     local scaleMult = (cfg and tonumber(cfg.ringScale)) or 1.0
-    local pxPerYd = 31.0 * scaleMult
-    local centerX, centerY = GetPlayerScreenCenter()
-
-    local lowestY = centerY
-    if aoe and aoe > 0 then
-        local botY = LayoutDiscAndRim(aoeFill, aoeRim, aoe, pxPerYd, centerX, centerY)
-        lowestY = math.min(lowestY, botY)
-    else
-        aoeFill:Hide()
-        for i = 1, NUM_SEGS do aoeRim[i]:Hide() end
-    end
-
-    if rng and rng > 0 then
-        local botY = LayoutDiscAndRim(rngFill, rngRim, rng, pxPerYd, centerX, centerY)
-        lowestY = math.min(lowestY, botY)
-    else
-        rngFill:Hide()
-        for i = 1, NUM_SEGS do rngRim[i]:Hide() end
-    end
+    ringRadiusAoe = (aoe and aoe > 0) and (aoe * scaleMult) or 0
+    ringRadiusRng = (rng and rng > 0) and (rng * scaleMult) or 0
 
     local parts = {}
-    if aoe and aoe > 0 then
+    if ringRadiusAoe > 0 then
         table.insert(parts, string.format("|cffc88cff%syd AoE|r", tostring(aoe)))
     end
-    if rng and rng > 0 then
+    if ringRadiusRng > 0 then
         table.insert(parts, string.format("|cff66ccff%syd Range|r", tostring(rng)))
     end
     ringLabel:SetText(string.format("%s  •  %s", spellName or "Spell", table.concat(parts, "  |  ")))
     ringBadge:SetWidth(math.max(120, ringLabel:GetStringWidth() + 18))
-    ringBadge:ClearAllPoints()
-    ringBadge:SetPoint("TOP", ringHolder, "CENTER", centerX, lowestY - 6)
+
+    aoeFill:Hide()
+    rngFill:Hide()
+    ringActive = true
+    ringUpdateAcc = 999
     ringHolder:Show()
+    ringHolder:SetScript("OnUpdate", RingOnUpdate)
 end
 
 local function GetCleanSpellName(entry, slot)
