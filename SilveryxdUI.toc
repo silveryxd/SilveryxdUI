@@ -16,6 +16,7 @@ RunTracker.lua
 BiggestCrits.lua
 TalentView.lua
 CharacterStats.lua
+GoldCounter.lua
 BossPlates.lua
 SkipJewel.lua
 StoreLevels.lua

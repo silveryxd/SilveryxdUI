@@ -8,7 +8,7 @@
 
 -- Config.lua — SilveryxdUI Control Panel (sidebar + categorized pages)
 local ADDON_VERSION = (GetAddOnMetadata and GetAddOnMetadata("SilveryxdUI", "Version")) or "1.0"
-local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon"
+local CUSTOM_MINIMAP_ICON = "Interface\\AddOns\\SilveryxdUI\\Assets\\SilveryxdIcon"
 
 -- ── Dimensions ─────────────────────────────────────────────────────
 local PANEL_W   = 825   -- widened from 640: the Modules rows gained Border + BG controls
@@ -63,7 +63,7 @@ ApplyCfgFont(hdr, 15)
 local hdrIcon = cfgFrame:CreateTexture(nil, "OVERLAY")
 hdrIcon:SetWidth(22); hdrIcon:SetHeight(22)
 hdrIcon:SetPoint("LEFT", hdr, "RIGHT", 6, 1)
-hdrIcon:SetTexture("Interface\\AddOns\\SilveryxdUI\\SilveryxdIcon.tga")
+hdrIcon:SetTexture("Interface\\AddOns\\SilveryxdUI\\Assets\\SilveryxdIcon.tga")
 
 local hdrVer = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 hdrVer:SetPoint("BOTTOMLEFT", cfgFrame, "BOTTOMLEFT", 14, 6)
