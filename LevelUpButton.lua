@@ -52,14 +52,15 @@ end
 local function ApplyButtonColor(isHover)
     local c = (SilveryxdUIDB and SilveryxdUIDB.levelUpBtn and SilveryxdUIDB.levelUpBtn.color) or { 0.95, 0.72, 0.10 }
     local r, g, b = c[1] or 0.95, c[2] or 0.72, c[3] or 0.10
-    -- /sui row controls for this panel:
-    --  * Border checkbox = the WHOLE frame on/off: the container's edge
-    --    line + the button's own edge line (and the dark ring when OFF).
-    --  * BG opacity = the container's DARK BACKGROUND alpha only — the
-    --    gold fill itself is ALWAYS solid 100% (2026-12-20: an opacity
-    --    tied to the gold tinted it over the zone background — user
-    --    rejected; the control was then re-added aimed at the dark
-    --    container ring instead).
+    -- /sui row controls for this panel (independent, like every other
+    -- panel row):
+    --  * Border checkbox = the edge LINES only: the container's outer
+    --    line + the button's own line. The dark background stays.
+    --  * BG opacity = the dark background (the ring behind the button)
+    --    alpha, whether or not the border lines are on.
+    --  * The gold fill itself is ALWAYS solid 100% (2026-12-20: an
+    --    opacity tied to the gold tinted it over the zone background —
+    --    user rejected).
     local pCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.levelupbtn
     local borderOn = true
     if pCfg then borderOn = (pCfg.border ~= false) end
@@ -69,17 +70,16 @@ local function ApplyButtonColor(isHover)
     else
         btn:SetBackdropColor(r, g, b, 1.0)
     end
+    f:SetBackdropColor(0.05, 0.05, 0.08, bgA)
     if borderOn then
         if isHover then
             btn:SetBackdropBorderColor(1.0, 0.95, 0.65, 1.0)
         else
             btn:SetBackdropBorderColor(math.min(1, r * 1.2 + 0.15), math.min(1, g * 1.2 + 0.15), math.min(1, b * 1.2 + 0.15), 1.0)
         end
-        f:SetBackdropColor(0.05, 0.05, 0.08, bgA)
         f:SetBackdropBorderColor(1, 1, 1, 1)
     else
         btn:SetBackdropBorderColor(0, 0, 0, 0)
-        f:SetBackdropColor(0, 0, 0, 0)
         f:SetBackdropBorderColor(0, 0, 0, 0)
     end
     local lum = (0.299 * r) + (0.587 * g) + (0.114 * b)
@@ -94,6 +94,21 @@ end
 
 function SilveryxdUI:RefreshLevelUpButton()
     ApplyButtonColor(btn.isHover)
+end
+
+-- Core.lua:PaintPanelStyle (run via ApplyPanelLayout on EVERY layout pass)
+-- re-sets this panel's backdrop FILL unconditionally — levelupbtn is
+-- OWN_STYLE-exempt from the border/opacity resolution, but that final
+-- SetBackdropColor line still runs, stomping our ring alpha (and
+-- resurrecting it after a Border-OFF) within a frame. That is the
+-- "blinks but stays the same" report (2026-12-20). Re-assert in the same
+-- pass, same wrap pattern as DamageMeter's ApplyPanelLayout hook.
+local origLvlApplyLayout = SilveryxdUI.ApplyPanelLayout
+SilveryxdUI.ApplyPanelLayout = function(self, id)
+    origLvlApplyLayout(self, id)
+    if tostring(id or "") == "levelupbtn" then
+        ApplyButtonColor(btn.isHover)
+    end
 end
 
 btn:SetScript("OnEnter", function(self)
