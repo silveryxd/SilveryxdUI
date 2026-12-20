@@ -1045,41 +1045,57 @@ local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
         borderCB:SetScript("OnClick", function(self)
             SilveryxdUIDB.panels[id].border = self:GetChecked() and true or false
             if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+            -- Minimap's Border drives the square border in
+            -- Minimap.lua — apply immediately, don't wait for the
+            -- 0.5s watch pass.
+            if id == "minimap" and SilveryxdUI.ApplyMinimap then
+                SilveryxdUI:ApplyMinimap()
+            end
         end)
 
-        local gLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        gLbl:SetWidth(26); gLbl:SetPoint("LEFT", borderCB, "RIGHT", 14, 0)
-        gLbl:SetText("BG:")
-        ApplyCfgFont(gLbl)
+        -- Minimap owns its look (Core.lua OWN_STYLE deliberately skips
+        -- it), so its BG opacity stepper would be dead — leave the row
+        -- with ONLY the Border checkbox (it drives the minimap border in
+        -- Minimap.lua via panels.minimap.border), same treatment as the
+        -- levelupbtn exclusion.
+        if id ~= "minimap" then
+            local gLbl = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            gLbl:SetWidth(26); gLbl:SetPoint("LEFT", borderCB, "RIGHT", 14, 0)
+            gLbl:SetText("BG:")
+            ApplyCfgFont(gLbl)
 
-        local gDown = SilveryxdUI:CreateButton(row, 18, 20, "-")
-        gDown:SetPoint("LEFT", gLbl, "RIGHT", 2, 0)
-        gDown:SetScript("OnClick", function()
-            local c = SilveryxdUIDB.panels[id]
-            local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
-            c.opacity = math.max(0.0, math.floor((op - 0.05) * 20 + 0.5) / 20)
-            if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
-            SilveryxdUI:UpdateConfigWindow()
-        end)
+            local gDown = SilveryxdUI:CreateButton(row, 18, 20, "-")
+            gDown:SetPoint("LEFT", gLbl, "RIGHT", 2, 0)
+            gDown:SetScript("OnClick", function()
+                local c = SilveryxdUIDB.panels[id]
+                local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+                c.opacity = math.max(0.0, math.floor((op - 0.05) * 20 + 0.5) / 20)
+                if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+                SilveryxdUI:UpdateConfigWindow()
+            end)
 
-        local gVal = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        gVal:SetWidth(36); gVal:SetPoint("LEFT", gDown, "RIGHT", 2, 0); gVal:SetJustifyH("CENTER")
-        gVal:SetText("85%")
-        ApplyCfgFont(gVal)
+            local gVal = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            gVal:SetWidth(36); gVal:SetPoint("LEFT", gDown, "RIGHT", 2, 0); gVal:SetJustifyH("CENTER")
+            gVal:SetText("85%")
+            ApplyCfgFont(gVal)
 
-        local gUp = SilveryxdUI:CreateButton(row, 18, 20, "+")
-        gUp:SetPoint("LEFT", gVal, "RIGHT", 2, 0)
-        gUp:SetScript("OnClick", function()
-            local c = SilveryxdUIDB.panels[id]
-            local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
-            c.opacity = math.min(1.0, math.floor((op + 0.05) * 20 + 0.5) / 20)
-            if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
-            SilveryxdUI:UpdateConfigWindow()
-        end)
+            local gUp = SilveryxdUI:CreateButton(row, 18, 20, "+")
+            gUp:SetPoint("LEFT", gVal, "RIGHT", 2, 0)
+            gUp:SetScript("OnClick", function()
+                local c = SilveryxdUIDB.panels[id]
+                local op = tonumber(c.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+                c.opacity = math.min(1.0, math.floor((op + 0.05) * 20 + 0.5) / 20)
+                if SilveryxdUI.ApplyPanelStyle then SilveryxdUI:ApplyPanelStyle(id) end
+                SilveryxdUI:UpdateConfigWindow()
+            end)
 
-        local r = rows[visIdx]
-        r.borderCB = borderCB
-        r.gVal = gVal
+            local r = rows[visIdx]
+            r.borderCB = borderCB
+            r.gVal = gVal
+        else
+            local r = rows[visIdx]
+            r.borderCB = borderCB
+        end
     end
 end
 
@@ -1119,8 +1135,10 @@ local function UpdateModRows(rows)
             r.sLbl:SetText(string.format("%d%%", math.floor((pCfg.scale or 1.0) * 100 + 0.5)))
             if r.borderCB then
                 r.borderCB:SetChecked(pCfg.border ~= false)
-                local opNow = tonumber(pCfg.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
-                r.gVal:SetText(string.format("%d%%", math.floor(opNow * 100 + 0.5)))
+                if r.gVal then
+                    local opNow = tonumber(pCfg.opacity) or (SilveryxdUIDB.bgAlpha or 0.85)
+                    r.gVal:SetText(string.format("%d%%", math.floor(opNow * 100 + 0.5)))
+                end
             end
         end
     end
@@ -1405,10 +1423,15 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 --  MINIMAP BUTTON
 -- ═══════════════════════════════════════════════════════════════════
-local mmBtn = CreateFrame("Button", "SilveryxdUIMinimapButton", Minimap)
+-- Parented to UIParent (NOT Minimap): a child of a hidden frame can
+-- never show, and a frame anchored to a hidden frame is not drawn —
+-- so if the Minimap module is toggled OFF the button has to live on
+-- UIParent and follow the map's LIVE position (see RefreshMinimapButton
+-- below), which holds while the map is hidden too.
+local mmBtn = CreateFrame("Button", "SilveryxdUIMinimapButton", UIParent)
 mmBtn:SetWidth(33); mmBtn:SetHeight(33)
 mmBtn:SetFrameStrata("MEDIUM")
-mmBtn:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 2, -2)
+mmBtn:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 300)
 mmBtn:SetMovable(true); mmBtn:RegisterForDrag("LeftButton")
 mmBtn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
@@ -1425,11 +1448,43 @@ mmBorder:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 function SilveryxdUI:RefreshMinimapButton()
     if not SilveryxdUIDB then return end
     mmIcon:SetTexture(CUSTOM_MINIMAP_ICON)
-    local pos = SilveryxdUIDB.minimapPos
-    if type(pos) == "table" and pos.point then
-        mmBtn:ClearAllPoints()
-        mmBtn:SetPoint(pos.point, Minimap, pos.relPoint or pos.point, pos.x or 2, pos.y or -2)
+    -- Survive the Minimap being hidden (module OFF): re-parent to
+    -- UIParent if anything put us back on the map, then anchor at the
+    -- map's live ABSOLUTE position (a hidden frame keeps its layout, so
+    -- GetCenter still resolves) — never relative to the map itself.
+    if mmBtn:GetParent() ~= UIParent then
+        pcall(mmBtn.SetParent, mmBtn, UIParent)
     end
+    local mm = getglobal("Minimap")
+    if type(mm) == "table" and type(mm.GetFrameStratum) == "function" then
+        local okS, st = pcall(mm.GetFrameStratum, mm)
+        if okS and type(st) == "string" then
+            mmBtn:SetFrameStrata(st)
+        end
+        local okL, ml = pcall(mm.GetFrameLevel, mm)
+        if okL and type(ml) == "number" then
+            mmBtn:SetFrameLevel(ml + 5)
+        end
+    end
+    local anchored = false
+    if type(mm) == "table" and type(mm.GetCenter) == "function" then
+        local ok, cx, cy = pcall(mm.GetCenter, mm)
+        if ok and type(cx) == "number" and type(cy) == "number" then
+            local hw = (mm:GetWidth() or 100) / 2
+            local hh = (mm:GetHeight() or 100) / 2
+            mmBtn:ClearAllPoints()
+            mmBtn:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cx - hw + 2, cy + hh - 2)
+            anchored = true
+        end
+    end
+    if not anchored then
+        local pos = SilveryxdUIDB.minimapPos
+        if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
+            mmBtn:ClearAllPoints()
+            mmBtn:SetPoint(pos.point or "TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+        end
+    end
+    if not mmBtn:IsShown() then mmBtn:Show() end
 end
 
 mmBtn:SetScript("OnDragStart", function(self)

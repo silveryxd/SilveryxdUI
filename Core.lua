@@ -86,9 +86,15 @@ local DEFAULTS = {
 }
 
 local function CopyDefaults(dst, src)
+    if type(dst) ~= "table" then return end
     for k, v in pairs(src) do
         if type(v) == "table" then
-            dst[k] = dst[k] or {}
+            -- A saved value here may be a stray scalar (e.g. a string, or a
+            -- frame object stored where a table belongs) — recurse only into
+            -- a real table, replacing any non-table with a fresh one.
+            if type(dst[k]) ~= "table" then
+                dst[k] = {}
+            end
             CopyDefaults(dst[k], v)
         elseif dst[k] == nil then
             dst[k] = v
@@ -319,8 +325,9 @@ end
 -- Exempt (they own their look): ^meter panels keep the Damage Meter page
 -- settings (meterPanelOp fill + "Window Border" toggle, re-asserted after
 -- this pass); chat owns its auto-fading chrome (ChatBox.lua OnUpdate);
--- levelupbtn owns its gold fill/border (ApplyButtonColor, LevelUpButton.lua).
-local OWN_STYLE = { chat = true, levelupbtn = true }
+-- levelupbtn owns its gold fill/border (ApplyButtonColor, LevelUpButton.lua);
+-- minimap owns its square border color (Minimap.lua ApplyBorder).
+local OWN_STYLE = { chat = true, levelupbtn = true, minimap = true }
 
 local function PaintPanelStyle(f, cfg, id)
     local isMeter = string.find(tostring(id), "^meter") ~= nil
@@ -394,7 +401,7 @@ function SilveryxdUI:ApplyPanelLayout(id)
         return
     end
 
-    f:SetScale(cfg.scale or 1.0)
+    f:SetScale((cfg.scale or 1.0) * (f.baseScale or 1.0))
     f:SetWidth(f.baseWidth or 235)
     f:ClearAllPoints()
     f:SetPoint(cfg.point or "CENTER", UIParent, cfg.relPoint or cfg.point or "CENTER", cfg.x or 0, cfg.y or 0)

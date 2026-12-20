@@ -8,6 +8,7 @@
 ## OptionalDeps: AzerothSurvivors, AzerothSurvivorsUI
 
 Core.lua
+Minimap.lua
 SpellTracker.lua
 JewelryTracker.lua
 RunSummary.lua
