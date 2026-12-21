@@ -25,7 +25,7 @@ local DEFAULT_STATS = {
     { name = "Max Health",       enabled = false, prio = 3 },
 }
 
--- Crisp TrueType font + dark drop shadow for all Pick Helper text (Segoe UI Semibold).
+-- Crisp TrueType font + dark drop shadow for all Card Assist text (Segoe UI Semibold).
 -- No "OUTLINE" flag (3.3.5a's outline bakes small text jagged); the shadow is applied at runtime instead.
 local PH_FONT = "Interface\\AddOns\\SilveryxdUI\\Fonts\\seguisb.ttf"
 local function ApplyPHFont(fs, size)
@@ -794,12 +794,12 @@ runner:SetScript("OnUpdate", function(self, elapsed)
     InstantEvaluateCards()
 end)
 
-local panel = SilveryxdUI:CreatePanel("pickhelper", "Pick Helper", 145, 46, {
+local panel = SilveryxdUI:CreatePanel("pickhelper", "Card Assist", 145, 46, {
     shown = true, scale = 1.0, snapTo = nil, point = "CENTER", relPoint = "CENTER", x = 0, y = 165
 })
 panel.title:Hide()
 
-local toggleBtn = SilveryxdUI:CreateButton(panel, nil, nil, "|cffff4444Pick Helper: OFF|r")
+local toggleBtn = SilveryxdUI:CreateButton(panel, nil, nil, "|cffff4444Card Assist: OFF|r")
 toggleBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -8)
 toggleBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 8)
 toggleBtn:RegisterForDrag("LeftButton")
@@ -815,10 +815,10 @@ local function UpdateToggleBtnVisuals()
         elseif mode == "items" then
             toggleBtn:SetText("|cff00ff00Helper: Items|r")
         else
-            toggleBtn:SetText("|cff00ff00Pick Helper: ON|r")
+            toggleBtn:SetText("|cff00ff00Card Assist: ON|r")
         end
     else
-        toggleBtn:SetText("|cffff4444Pick Helper: OFF|r")
+        toggleBtn:SetText("|cffff4444Card Assist: OFF|r")
     end
 end
 
@@ -843,13 +843,13 @@ toggleBtn:SetScript("OnClick", function(self, button)
         end
         UpdateToggleBtnVisuals()
         if SilveryxdUI.RefreshPickHelperList then SilveryxdUI:RefreshPickHelperList() end
-        PH_Print(SilveryxdUIDB.pickHelper.enabled and "Pick Helper |cff00ff00Enabled|r" or "Pick Helper |cffff4444Disabled|r", true)
+        PH_Print(SilveryxdUIDB.pickHelper.enabled and "Card Assist |cff00ff00Enabled|r" or "Card Assist |cffff4444Disabled|r", true)
     end
 end)
 
 toggleBtn:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("|cff66ccffSilveryxdUI Pick Helper|r")
+    GameTooltip:SetText("|cff66ccffSilveryxdUI Card Assist|r")
     GameTooltip:AddLine("Left-Click: Toggle Card Highlight ON / OFF", 1, 1, 1)
     GameTooltip:AddLine("Right-Click: Open Class Profile (/cap)", 1, 1, 1)
     GameTooltip:AddLine("Drag: Move (when unlocked in /sui)", 0.7, 0.7, 0.7)
@@ -894,7 +894,7 @@ ui:Hide()
 
 local title = ui:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 title:SetPoint("TOPLEFT", ui, "TOPLEFT", 14, -12)
-title:SetText("|cff66ccffSilveryxdUI|r  |cffaaaaaaPick Helper Checklist|r")
+title:SetText("|cff66ccffSilveryxdUI|r  |cffaaaaaaCard Assist Checklist|r")
 ApplyPHFont(title, 15)
 
 local closeBtn = CreateFrame("Button", nil, ui, "UIPanelCloseButton")
@@ -982,7 +982,7 @@ enableCB:SetScript("OnClick", function(self)
     end
     SyncVisualControlsState()
     UpdateToggleBtnVisuals()
-    PH_Print(SilveryxdUIDB.pickHelper.enabled and "Pick Helper |cff00ff00Enabled|r" or "Pick Helper |cffff4444Disabled|r", true)
+    PH_Print(SilveryxdUIDB.pickHelper.enabled and "Card Assist |cff00ff00Enabled|r" or "Card Assist |cffff4444Disabled|r", true)
 end)
 
 glowCB:SetScript("OnClick", function(self)
@@ -1070,7 +1070,7 @@ modeBtn:SetScript("OnClick", function()
 end)
 modeBtn:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("|cffffd100Pick Helper Mode|r")
+    GameTooltip:SetText("|cffffd100Card Assist Mode|r")
     GameTooltip:AddLine("Pick: Both -> Highlights Skills & Stats/Items", 1, 1, 1)
     GameTooltip:AddLine("Pick: Skills Only -> Highlights Skills only", 1, 1, 1)
     GameTooltip:AddLine("Pick: Items Only -> Highlights Items only", 1, 1, 1)
@@ -1428,12 +1428,12 @@ SlashCmdList["SILVERYXDUIAP"] = function(msg)
     if c == "on" then
         SilveryxdUIDB.pickHelper.enabled = true
         SilveryxdUI:RefreshPickHelperList()
-        PH_Print("Pick Helper |cff00ff00Enabled|r", true)
+        PH_Print("Card Assist |cff00ff00Enabled|r", true)
     elseif c == "off" then
         SilveryxdUIDB.pickHelper.enabled = false
         HideCardHighlight()
         SilveryxdUI:RefreshPickHelperList()
-        PH_Print("Pick Helper |cffff4444Disabled|r", true)
+        PH_Print("Card Assist |cffff4444Disabled|r", true)
     else
         SilveryxdUI:TogglePickHelperWindow()
     end

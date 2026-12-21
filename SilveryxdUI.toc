@@ -9,6 +9,8 @@
 
 Core.lua
 Minimap.lua
+MenuRow.lua
+FaqWindow.lua
 SpellTracker.lua
 JewelryTracker.lua
 RunSummary.lua

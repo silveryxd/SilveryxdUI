@@ -37,6 +37,28 @@ local f = SilveryxdUI:CreatePanel("talents", "Current Talents", 560, 496, {
 -- closed externally (ESC).
 _G["SilveryxdUITalentView"] = f
 
+-- Solid body at 100%: the shared panel background texture in this client is
+-- semi-transparent on its own, so no backdrop alpha makes the body solid —
+-- a full-bleed flat fill (the dark-panel house style) does. The shared
+-- backdrop is then re-asserted AFTER the fill (backdrop textures draw in
+-- creation order) so the border line renders on top with no gap.
+local bg = f:CreateTexture(nil, "BACKGROUND")
+bg:SetAllPoints(f)
+bg:SetColorTexture(0.02, 0.02, 0.03, 1.0)
+f:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 }
+})
+
+-- 100% Op as the saved default (an explicit /sui choice still wins).
+local talentsCfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.talents
+if talentsCfg and talentsCfg.opacity == nil then
+    talentsCfg.opacity = 1.0
+    if SilveryxdUI.RefreshAllLayouts then
+        SilveryxdUI:RefreshAllLayouts()
+    end
+end
+
 -- ------------------------------------------------------------ Layout constants (named, per house rules)
 local EDGE = 14          -- panel content inset
 local CLASS_Y = 40       -- class bar (icon + name left, POINTS right)
@@ -623,122 +645,3 @@ local cfg0 = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.tal
 if cfg0 and cfg0.shown == true then
     BuildView()
 end
-
--- ------------------------------------------------------------ HUD icon button
--- A compact, draggable talent-icon button on the HUD. It is the primary in-run
--- opener for the Current Talents panel (the stock talent window is sealed for
--- runs). Visible ONLY while a run is live AND its /sui Modules toggle is ON —
--- the LevelUpButton alpha pattern (preserves position; Core.lua:ApplyPanelLayout
--- separately owns Show/Hide from the /sui checkbox, so the two never fight).
-local BTN = SilveryxdUI:CreatePanel("talentbtn", "Current Talents Button", 60, 60, {
-    shown = true, scale = 1.0, snapTo = nil, point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 48, y = 96
-})
-BTN.title:Hide()
-
-local abtn = CreateFrame("Button", "SilveryxdUI_TalentActionBtn", BTN)
-abtn:SetPoint("TOPLEFT", BTN, "TOPLEFT", 8, -8)
-abtn:SetPoint("BOTTOMRIGHT", BTN, "BOTTOMRIGHT", -8, 8)
-abtn:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = false, edgeSize = 8,
-    insets = { left = 2, right = 2, top = 2, bottom = 2 }
-})
-abtn:SetBackdropColor(0.12, 0.14, 0.20, 0.95)
-abtn:SetBackdropBorderColor(0.45, 0.55, 0.75, 1.0)
-abtn:RegisterForDrag("LeftButton")
-abtn:RegisterForClicks("LeftButtonUp")
-
-local aicon = abtn:CreateTexture(nil, "ARTWORK")
-aicon:SetWidth(30); aicon:SetHeight(30)
-aicon:SetPoint("CENTER", abtn, "CENTER", 0, 0)
-aicon:SetTexture("Interface\\Icons\\Ability_Marksmanship")
-aicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-local function ApplyBtnColor(isHover)
-    if isHover then
-        abtn:SetBackdropColor(0.18, 0.21, 0.30, 0.98)
-        abtn:SetBackdropBorderColor(0.78, 0.86, 1.0, 1.0)
-    else
-        abtn:SetBackdropColor(0.12, 0.14, 0.20, 0.95)
-        abtn:SetBackdropBorderColor(0.45, 0.55, 0.75, 1.0)
-    end
-end
-ApplyBtnColor(false)
-
-abtn:SetScript("OnEnter", function(self)
-    if BTN:GetAlpha() == 0 then return end
-    self.isHover = true
-    ApplyBtnColor(true)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("|cffffd100Current Talents|r")
-    GameTooltip:AddLine("Click to open / close the panel", 1, 1, 1)
-    GameTooltip:AddLine("Drag to move (when unlocked in /sui)", 0.7, 0.7, 0.7)
-    GameTooltip:Show()
-end)
-
-abtn:SetScript("OnLeave", function(self)
-    self.isHover = false
-    ApplyBtnColor(false)
-    GameTooltip:Hide()
-end)
-
-abtn:SetScript("OnDragStart", function()
-    if BTN:GetAlpha() == 0 then return end
-    local onDrag = BTN:GetScript("OnDragStart")
-    if onDrag then onDrag(BTN) end
-end)
-
-abtn:SetScript("OnDragStop", function()
-    local onStop = BTN:GetScript("OnDragStop")
-    if onStop then onStop(BTN) end
-end)
-
-abtn:SetScript("OnClick", function()
-    if BTN:GetAlpha() == 0 then return end
-    if SilveryxdUI and SilveryxdUI.ToggleTalentView then
-        SilveryxdUI:ToggleTalentView()
-    end
-end)
-
-local btnVisible = nil
-local function SetBtnVisible(show)
-    if btnVisible == show then return end
-    btnVisible = show
-    if show then
-        BTN:SetAlpha(1)
-        BTN:EnableMouse(true)
-        abtn:EnableMouse(true)
-        ApplyBtnColor(abtn.isHover)
-    else
-        BTN:SetAlpha(0)
-        BTN:EnableMouse(false)
-        abtn:EnableMouse(false)
-        if GameTooltip:IsOwned(abtn) then
-            GameTooltip:Hide()
-        end
-    end
-end
-
-local function RunIsActive()
-    local run = type(AZS_RUN) == "table" and AZS_RUN or nil
-    local zone = type(AZS_ZONE) == "table" and AZS_ZONE or nil
-    return (run ~= nil and run.ph ~= nil) and (zone ~= nil and zone.zone ~= nil)
-end
-
-local function UpdateTalentBtn()
-    local cfg = SilveryxdUIDB and SilveryxdUIDB.panels and SilveryxdUIDB.panels.talentbtn
-    local show = (cfg ~= nil and cfg.shown ~= false) and RunIsActive()
-    SetBtnVisible(show)
-end
-
-local talentWatchWait = 0
-local talentWatch = CreateFrame("Frame")
-talentWatch:SetScript("OnUpdate", function(self, elapsed)
-    talentWatchWait = talentWatchWait - (elapsed or 0)
-    if talentWatchWait > 0 then return end
-    talentWatchWait = 0.25
-    UpdateTalentBtn()
-end)
-
-UpdateTalentBtn()

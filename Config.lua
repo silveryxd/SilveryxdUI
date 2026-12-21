@@ -924,7 +924,7 @@ local SNAP_SIDES = { "BOTTOM", "TOP", "LEFT", "RIGHT" }
 local SIDE_LABELS = { BOTTOM = "Bot", TOP = "Top", LEFT = "Left", RIGHT = "Right" }
 
 local moduleRows = {}
-local HIDDEN_MODULES = { playerbar = true, dashhud = true, playerhud = true, skillbarhud = true, targethud = true, chat = true, party = true, meter = true, meter2 = true, meter3 = true, meter4 = true }
+local HIDDEN_MODULES = { playerbar = true, dashhud = true, playerhud = true, skillbarhud = true, targethud = true, chat = true, party = true, meter = true, meter2 = true, meter3 = true, meter4 = true, faq = true, talents = true }
 
 -- Shared row builder used by both the Modules page and the Damage Meter page.
 local function CreateModRow(id, visIdx, content, rows, onToggle, cbPrefix)
