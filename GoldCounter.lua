@@ -174,6 +174,26 @@ local function SetStockHUD(hidden)
     end
 end
 
+-- The game's end-of-run rewards bar (the "results in …" countdown with its
+-- button) stands up at the bottom during the claim window. While it is up,
+-- the counter drops to the lowest stratum so the bar renders over it
+-- (user request 2026-12-21: "behind the bar — not snap anywhere"): same
+-- spot, no hiding, the bar just wins the layer. The condition mirrors the
+-- game's own (the same check the game's end screen and bag HUD use): a
+-- victory run with chests earned and claim time left. Outside that window
+-- the counter sits back at MEDIUM.
+local function RewardsBarUp()
+    local ok, up = pcall(function()
+        local run = AZS_RUN
+        local end_ = AZS_END
+        if not run or run.ph ~= "victory" then return false end
+        if not end_ then return false end
+        return (tonumber(end_.rewardchests) or 0) > 0
+            and (tonumber(end_.claimleft) or 0) > 0
+    end)
+    return (ok and up) or false
+end
+
 -- 0.25s throttled poll of the run state (the gold and the chest price
 -- both live on AZS_RUN and change server-side; no event is needed).
 -- Outside a run the panel hides itself (nothing to show), the same as
@@ -190,6 +210,13 @@ f:SetScript("OnUpdate", function(self, elapsed)
         local want = inRun and (cfg ~= nil) and (cfg.shown ~= false)
         if want then
             if not f:IsShown() then f:Show() end
+            -- While the game's rewards bar is up, sit at the LOWEST stratum
+            -- so the bar always renders over us (user request 2026-12-21:
+            -- "behind the bar, not snap anywhere") — same spot, no hiding,
+            -- the bar simply wins the layer. Hiding was tried first and
+            -- blinked: Core's layout pass re-Show's from cfg.shown alone.
+            -- Re-asserted every poll, the usual re-assert rhythm.
+            f:SetFrameStrata(RewardsBarUp() and "BACKGROUND" or "MEDIUM")
             SetStockHUD(true)
             local gold = tonumber(run.gold) or 0
             local price = tonumber(run.cache) or 0
@@ -206,6 +233,9 @@ f:SetScript("OnUpdate", function(self, elapsed)
             end
         else
             if f:IsShown() then f:Hide() end
+            -- Back to the normal layer: never stay parked at BACKGROUND,
+            -- or the next run's counter would render under every panel.
+            f:SetFrameStrata("MEDIUM")
             SetStockHUD(false)
         end
     end)
