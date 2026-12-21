@@ -70,6 +70,9 @@ At each level-up it highlights the single best card out of the choices, using yo
 - New card names, spells and jewelry are added to your list automatically (unchecked, at the top) — the list keeps itself up to date when new content arrives.
 Open the checklist by right-clicking the icon or /cap.
 
+|cffffd100Racial Picker|r
+At the start of each new run a picker is shown — choose which racial to use this run (on by default). It is then tracked on the last slot of your skill bar: bright = Ready, dimmed with a countdown = on cooldown, a timer shown = active. Your pick is remembered for the run, so it will not ask again (not even after a /reload). Turn the prompt off in /sui → General ("Racial Pick on New Run").
+
 |cff888888Need anything else? Everything is tunable in /sui → Modules.|r]]
 
 local text = f:CreateFontString(nil, "OVERLAY")
