@@ -1,10 +1,10 @@
 -- Addon Name: SilveryxdUI
 -- File: RunTracker.lua
 -- Author: Silveryxd
--- Copyright (c) 2026 Silveryxd. All rights reserved.
+-- Copyright (c) 2026 Silveryxd. Licensed under the MIT License.
 --
--- Unauthorized copying, modification, or redistribution of this file,
--- via any medium, is strictly prohibited without express permission.
+-- You may use, copy, modify, and redistribute this addon freely with
+-- attribution. Full license text: see the LICENSE file in this folder.
 --
 -- Custom Run Tracker: replaces the built-in AZSTrackerFrame — our /sui toggle is
 -- the master switch, and while it is ON the game's "Show Run Tracker" setting

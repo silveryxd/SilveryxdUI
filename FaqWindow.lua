@@ -1,10 +1,10 @@
 -- Addon Name: SilveryxdUI
 -- File: FaqWindow.lua
 -- Author: Silveryxd
--- Copyright (c) 2026 Silveryxd. All rights reserved.
+-- Copyright (c) 2026 Silveryxd. Licensed under the MIT License.
 --
--- Unauthorized copying, modification, or redistribution of this file,
--- via any medium, is strictly prohibited without express permission.
+-- You may use, copy, modify, and redistribute this addon freely with
+-- attribution. Full license text: see the LICENSE file in this folder.
 --
 -- FAQ — a short "what does this do?" reference for the core modules,
 -- opened by the "?" button in the menu row. Static text, no state of its

@@ -1,10 +1,10 @@
 -- Addon Name: SilveryxdUI
 -- File: TalentView.lua
 -- Author: Silveryxd
--- Copyright (c) 2026 Silveryxd. All rights reserved.
+-- Copyright (c) 2026 Silveryxd. Licensed under the MIT License.
 --
--- Unauthorized copying, modification, or redistribution of this file,
--- via any medium, is strictly prohibited without express permission.
+-- You may use, copy, modify, and redistribute this addon freely with
+-- attribution. Full license text: see the LICENSE file in this folder.
 --
 -- Current Talents — a read-only in-run view of the talent build this run started with.
 -- The game seals the stock talent window for runs (AzerothSurvivors\StockWindows.lua

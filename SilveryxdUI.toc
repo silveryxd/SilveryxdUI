@@ -3,7 +3,7 @@
 ## Notes: Modular UI suite by Silveryxd.
 ## Author: Silveryxd
 ## Version: 1.0
-## Copyright: (c) 2026 Silveryxd. All rights reserved.
+## Copyright: (c) 2026 Silveryxd. MIT License (see LICENSE file).
 ## SavedVariables: SilveryxdUIDB
 ## OptionalDeps: AzerothSurvivors, AzerothSurvivorsUI
 

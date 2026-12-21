@@ -1,10 +1,10 @@
 -- Addon Name: SilveryxdUI
 -- File: PickHelper.lua
 -- Author: Silveryxd
--- Copyright (c) 2026 Silveryxd. All rights reserved.
+-- Copyright (c) 2026 Silveryxd. Licensed under the MIT License.
 --
--- Unauthorized copying, modification, or redistribution of this file,
--- via any medium, is strictly prohibited without express permission.
+-- You may use, copy, modify, and redistribute this addon freely with
+-- attribution. Full license text: see the LICENSE file in this folder.
 
 local DEFAULT_STATS = {
     { name = "Crit Damage",      enabled = true,  prio = 1 },
