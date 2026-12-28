@@ -848,6 +848,42 @@ pmYUp:SetScript("OnClick", function()
     SilveryxdUI:UpdateConfigWindow()
 end)
 
+PageHeader(pgParty, "Chest Marks", -234)
+
+local cmEnableCB = MakeCheck(pgParty, "SilveryxdUICMEnableCB", "Enable", PAD, -264)
+cmEnableCB:SetScript("OnClick", function(self)
+    SilveryxdUIDB.chestMarks.enabled = self:GetChecked() and true or false
+    if SilveryxdUI.RefreshChestMarks then SilveryxdUI:RefreshChestMarks() end
+end)
+
+local cmSizeLbl = MakeLabel(pgParty, "Sz: 34", PAD, -294)
+local cmSzDown = SilveryxdUI:CreateButton(pgParty, 18, 18, "-")
+cmSzDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 66, -291)
+local cmSzUp = SilveryxdUI:CreateButton(pgParty, 18, 18, "+")
+cmSzUp:SetPoint("TOPLEFT", cmSzDown, "TOPRIGHT", 2, 0)
+cmSzDown:SetScript("OnClick", function()
+    SilveryxdUIDB.chestMarks.size = math.max(18, (tonumber(SilveryxdUIDB.chestMarks.size) or 34) - 2)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+cmSzUp:SetScript("OnClick", function()
+    SilveryxdUIDB.chestMarks.size = math.min(64, (tonumber(SilveryxdUIDB.chestMarks.size) or 34) + 2)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
+local cmYLbl = MakeLabel(pgParty, "Y: 50", 150, -294)
+local cmYDown = SilveryxdUI:CreateButton(pgParty, 18, 18, "-")
+cmYDown:SetPoint("TOPLEFT", pgParty, "TOPLEFT", 192, -291)
+local cmYUp = SilveryxdUI:CreateButton(pgParty, 18, 18, "+")
+cmYUp:SetPoint("TOPLEFT", cmYDown, "TOPRIGHT", 2, 0)
+cmYDown:SetScript("OnClick", function()
+    SilveryxdUIDB.chestMarks.yOffset = math.max(-40, (tonumber(SilveryxdUIDB.chestMarks.yOffset) or 50) - 4)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+cmYUp:SetScript("OnClick", function()
+    SilveryxdUIDB.chestMarks.yOffset = math.min(100, (tonumber(SilveryxdUIDB.chestMarks.yOffset) or 50) + 4)
+    SilveryxdUI:UpdateConfigWindow()
+end)
+
 -- ═══════════════════════════════════════════════════════════════════
 --  PAGE: SPELL TRACKER
 -- ═══════════════════════════════════════════════════════════════════
@@ -1356,6 +1392,11 @@ local function SyncPartyPage()
         pmSelfCB:SetChecked(SilveryxdUIDB.partyMarks.showSelf == true)
         pmSizeLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.partyMarks.size or 34))
         pmYLbl:SetText("Y: " .. tostring(SilveryxdUIDB.partyMarks.yOffset or 22))
+    end
+    if SilveryxdUIDB.chestMarks then
+        cmEnableCB:SetChecked(SilveryxdUIDB.chestMarks.enabled ~= false)
+        cmSizeLbl:SetText("Sz: " .. tostring(SilveryxdUIDB.chestMarks.size or 34))
+        cmYLbl:SetText("Y: " .. tostring(SilveryxdUIDB.chestMarks.yOffset or 50))
     end
 end
 

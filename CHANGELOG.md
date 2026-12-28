@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 - 28 Dec 2026
+
+- Chest Marks — a gold chest icon floats above every chest that spawns during your run, so you can spot new loot from across the arena
+- Marks appear the moment a chest spawns and vanish once it is looted, no clicks needed
+- Configure under /sui → Party HUD → Chest Marks: turn on/off, icon size, and height above the chest
+
 ## 1.0.0 - 21 Dec 2026
 
 First public release.

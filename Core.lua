@@ -48,6 +48,11 @@ local DEFAULTS = {
         showName = true,
         showSelf = false,
     },
+    chestMarks = {
+        enabled = true,
+        size = 34,
+        yOffset = 50,
+    },
     spellCols = {
         tgt = true,
         rng = true,
@@ -469,6 +474,7 @@ function SilveryxdUI:ResetAllDefaults()
     }
     SilveryxdUIDB.chat = { width = 380, height = 210, fontSize = 12, alwaysShow = false }
     SilveryxdUIDB.partyMarks = { enabled = true, size = 34, yOffset = 22, showName = true, showSelf = false }
+    SilveryxdUIDB.chestMarks = { enabled = true, size = 34, yOffset = 50 }
     SilveryxdUIDB.plates.showDebuffs = true
     SilveryxdUIDB.plates.debuffSize = 16
     SilveryxdUIDB.plates.elite = { 0.15, 0.85, 0.20 }
@@ -483,6 +489,7 @@ function SilveryxdUI:ResetAllDefaults()
     if SilveryxdUI.UpdatePlayerBarStyle then SilveryxdUI:UpdatePlayerBarStyle() end
     if SilveryxdUI.RefreshChatBox then SilveryxdUI:RefreshChatBox() end
     if SilveryxdUI.RefreshPartyMarks then SilveryxdUI:RefreshPartyMarks() end
+    if SilveryxdUI.RefreshChestMarks then SilveryxdUI:RefreshChestMarks() end
     self:RefreshAllLayouts()
 end
 

@@ -29,6 +29,7 @@ DamageMeter.lua
 LootTracker.lua
 PartyFrames.lua
 PartyMarks.lua
+ChestMarks.lua
 PickHelper.lua
 ChatBox.lua
 Config.lua
