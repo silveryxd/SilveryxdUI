@@ -23,6 +23,13 @@ local projReq = {}
 local chestKinds = {}
 local chestCount = 0
 local cachedScaleRatio = 1.0
+-- A chest this close to the hero (yards) hides its mark: either it is right there to be
+-- looted (the mark would cover it) or it is already opened - the server pins an opened
+-- chest's place to the hero and keeps it listed until the next spawn, so a dead chest
+-- reads as "hugging" the hero. The check runs every tick on the live distance, so a
+-- chest the hero walks away from (e.g. one they could not afford to open) gets its
+-- mark back at once; nothing is dropped from the list.
+local NEAR_YARDS = 5
 
 local function UpdateScaleRatio()
     local uiScale = UIParent:GetEffectiveScale()
@@ -126,7 +133,8 @@ local function UpdateChestMarksPositions()
     local shownIdx = 0
     for i = 1, chestCount do
         local spot = entries[i]
-        if spot and spot.state == "onScreen" and spot.x and spot.y then
+        local pd = spot and spot.playerDistance
+        if spot and spot.state == "onScreen" and spot.x and spot.y and not (pd and pd < NEAR_YARDS) then
             shownIdx = shownIdx + 1
             local mf = GetChestBadge(shownIdx)
             ApplyChestStyle(mf, sz)

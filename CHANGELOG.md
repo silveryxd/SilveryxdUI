@@ -5,6 +5,7 @@
 - Chest Marks — a gold chest icon floats above every chest that spawns during your run, so you can spot new loot from across the arena
 - Marks appear the moment a chest spawns and vanish once it is looted, no clicks needed
 - Border color shows the chest type — gold = normal, green = boss, red = cursed
+- Fixed: after opening a chest, its mark could stick to your character — the mark now hides while you're right next to a chest and comes back as soon as you walk away
 - Configure under /sui → Party HUD → Chest Marks: turn on/off, icon size, and height above the chest
 
 ## 1.0.0 - 21 Dec 2026
