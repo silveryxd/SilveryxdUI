@@ -20,6 +20,7 @@ local zoneSettleTimer = 0
 
 local markFrames = {}
 local projReq = {}
+local chestKinds = {}
 local chestCount = 0
 local cachedScaleRatio = 1.0
 
@@ -85,6 +86,7 @@ local function QueryChestAnchors()
     end
 
     local req = {}
+    local kinds = {}
     local idx = 0
     local ok, res = pcall(AZS_GetWorldAnchors, ANCHOR_QUERY, nil, 128)
     if ok and type(res) == "table" and type(res.entries) == "table" then
@@ -97,10 +99,12 @@ local function QueryChestAnchors()
                     attachment = "overhead",
                     offset = { x = 0, y = 0, z = 0 },
                 }
+                kinds[idx] = e.cacheKind
             end
         end
     end
     projReq = req
+    chestKinds = kinds
     chestCount = idx
 end
 
@@ -126,6 +130,20 @@ local function UpdateChestMarksPositions()
             shownIdx = shownIdx + 1
             local mf = GetChestBadge(shownIdx)
             ApplyChestStyle(mf, sz)
+
+            -- Border color carries the chest type: gold = normal, green = boss,
+            -- red = cursed. The icon itself stays the same for all three.
+            local kind = chestKinds[i]
+            if mf.curKind ~= kind then
+                mf.curKind = kind
+                if kind == "boss" then
+                    mf:SetBackdropBorderColor(0.30, 0.80, 0.30, 1.0)
+                elseif kind == "cursed" then
+                    mf:SetBackdropBorderColor(0.85, 0.22, 0.22, 1.0)
+                else
+                    mf:SetBackdropBorderColor(0.90, 0.72, 0.25, 1.0)
+                end
+            end
 
             local sx = math.floor((spot.x * ratio) + 0.5)
             local sy = math.floor((spot.y * ratio) + yOff + 0.5)
